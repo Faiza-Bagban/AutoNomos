@@ -2,6 +2,7 @@
 
 import logging
 
+from app.agents.errors import AgentExecutionError
 from app.agents.graph import compiled_graph
 from app.core.events import event_bus
 from app.core.config import Settings
@@ -31,6 +32,16 @@ async def execute_research_run(run_id: str, topic: str, max_critic_iterations: i
                             },
                         )
                     )
+    except AgentExecutionError as exc:
+        logger.exception("Research run %s failed in %s", run_id, exc.agent)
+        await event_bus.publish(
+            AgentEvent(
+                run_id=run_id,
+                agent=exc.agent,
+                status=AgentStatus.ERROR.value,
+                message=exc.message,
+            )
+        )
     except Exception as exc:  # noqa: BLE001 - surfaced to the client as an error event
         logger.exception("Research run %s failed", run_id)
         await event_bus.publish(

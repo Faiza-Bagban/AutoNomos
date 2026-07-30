@@ -3,9 +3,18 @@
 FastAPI + LangGraph orchestrator for the 5-agent research pipeline (Lit Scout →
 Experiment Designer → Code Generator → Critic → Writer).
 
-> Agent implementations are currently placeholder stubs — the orchestrator,
-> state schema, checkpointing, and streaming API are complete and tested.
-> Real agent logic lands in `feature/agent-lit-scout` and `feature/agent-pipeline`.
+All 5 agents are implemented:
+
+- **Lit Scout** — arXiv + Semantic Scholar (`app/agents/lit_scout.py`)
+- **Experiment Designer**, **Code Generator**, **Critic**, **Writer** — Claude-driven
+  (`app/agents/{experiment_designer,code_generator,critic,writer}.py`), sharing the
+  retrying Claude client in `app/core/llm.py`
+
+The Critic loop (`app/agents/graph.py`) sends the pipeline back to Code Generator with
+the Critic's feedback until it's approved or `max_critic_iterations` is hit, then forwards
+to Writer either way. Every LLM-calling node catches `LLMError` and raises
+`AgentExecutionError`, which the runner turns into an `error` SSE event naming the specific
+agent — the run's LangGraph checkpoint up to that point is preserved, so it isn't lost.
 
 ## Setup
 

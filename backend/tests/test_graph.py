@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from app.agents import code_generator, critic, experiment_designer, writer
 from app.agents.graph import _route_after_critic, compiled_graph
 from app.schemas.state import AgentName, AgentStatus, initial_state
 
@@ -35,7 +36,24 @@ def test_route_defaults_to_code_generator_with_no_feedback_yet():
 
 
 @pytest.mark.asyncio
-async def test_full_pipeline_run_reaches_writer_and_completes_all_agents():
+async def test_full_pipeline_run_reaches_writer_and_completes_all_agents(monkeypatch):
+    async def _fake_design(**_kwargs):
+        return "## Objective\nfake design"
+
+    async def _fake_code(**_kwargs):
+        return "```python\nprint('fake code')\n```"
+
+    async def _fake_verdict(**_kwargs):
+        return '```json\n{"approved": true, "comments": "looks good"}\n```'
+
+    async def _fake_report(**_kwargs):
+        return "# Final Report\nfake report"
+
+    monkeypatch.setattr(experiment_designer, "call_claude", _fake_design)
+    monkeypatch.setattr(code_generator, "call_claude", _fake_code)
+    monkeypatch.setattr(critic, "call_claude", _fake_verdict)
+    monkeypatch.setattr(writer, "call_claude", _fake_report)
+
     with tempfile.TemporaryDirectory() as tmp_dir:
         db_path = str(Path(tmp_dir) / "checkpoints.sqlite")
         state = initial_state("run-e2e", "graph neural networks", max_critic_iterations=1)
