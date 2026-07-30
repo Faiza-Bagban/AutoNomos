@@ -1,3 +1,4 @@
+import { motion } from "framer-motion"
 import Markdown from "react-markdown"
 
 /**
@@ -23,10 +24,13 @@ export function FinalReport({ report }: { report: string }) {
   if (!report) return null
 
   return (
-    <article
+    <motion.article
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4 }}
       className={`rounded-xl border border-border/60 bg-card/50 p-6 sm:p-8 ${MARKDOWN_CLASSES}`}
     >
       <Markdown>{report}</Markdown>
-    </article>
+    </motion.article>
   )
 }

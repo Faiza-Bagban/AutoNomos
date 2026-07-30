@@ -62,9 +62,12 @@ export default function ResearchPage() {
                 Literature found ({state.papers.length})
               </h2>
               <ul className="grid gap-3 sm:grid-cols-2">
-                {state.papers.map((paper) => (
-                  <li
+                {state.papers.map((paper, index) => (
+                  <motion.li
                     key={paper.url || paper.title}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: Math.min(index * 0.04, 0.4) }}
                     className="rounded-lg border border-border/60 bg-card/40 p-4 text-sm"
                   >
                     <a
@@ -78,7 +81,7 @@ export default function ResearchPage() {
                     <p className="mt-1 text-xs text-muted-foreground">
                       {paper.source} · {paper.published}
                     </p>
-                  </li>
+                  </motion.li>
                 ))}
               </ul>
             </section>

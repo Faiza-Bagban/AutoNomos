@@ -14,6 +14,7 @@ from app.agents.tools.arxiv_tool import search_arxiv
 from app.agents.tools.exceptions import LiteratureSearchError
 from app.agents.tools.semantic_scholar_tool import search_semantic_scholar
 from app.core.config import get_settings
+from app.core.vector_store import store_papers
 from app.schemas.state import AgentName, AgentStatus, Paper, ResearchState
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,12 @@ async def lit_scout_node(state: ResearchState) -> dict:
 
     papers = _dedupe_papers(raw_papers)
     status = AgentStatus.ERROR.value if not papers and errors else AgentStatus.COMPLETE.value
+
+    try:
+        await asyncio.to_thread(store_papers, settings.chroma_persist_dir, papers)
+    except Exception as exc:  # noqa: BLE001 - persistence is best-effort, never fatal
+        logger.warning("Failed to persist papers to the vector store: %s", exc)
+        errors.append(f"lit_scout/vector_store: {exc}")
 
     return {
         "current_agent": AgentName.LIT_SCOUT.value,

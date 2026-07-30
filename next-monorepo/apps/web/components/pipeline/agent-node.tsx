@@ -1,6 +1,6 @@
 "use client"
 
-import { motion } from "framer-motion"
+import { AnimatePresence, motion } from "framer-motion"
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 
 import { AGENT_META } from "@/lib/agent-meta"
@@ -55,24 +55,44 @@ export function AgentNode({
           <Icon className={cn("size-6", ICON_CLASS[status])} aria-hidden="true" />
         </motion.div>
 
-        {status === "running" && (
-          <Loader2
-            className="absolute -right-1 -top-1 size-4 animate-spin rounded-full bg-background text-indigo-400"
-            aria-hidden="true"
-          />
-        )}
-        {status === "complete" && (
-          <CheckCircle2
-            className="absolute -right-1 -top-1 size-4 rounded-full bg-background text-emerald-400"
-            aria-hidden="true"
-          />
-        )}
-        {status === "error" && (
-          <AlertCircle
-            className="absolute -right-1 -top-1 size-4 rounded-full bg-background text-destructive"
-            aria-hidden="true"
-          />
-        )}
+        <AnimatePresence mode="wait">
+          {status === "running" && (
+            <motion.span
+              key="running"
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.6 }}
+              transition={{ duration: 0.15 }}
+              className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-background"
+            >
+              <Loader2 className="size-4 animate-spin text-indigo-400" aria-hidden="true" />
+            </motion.span>
+          )}
+          {status === "complete" && (
+            <motion.span
+              key="complete"
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.6 }}
+              transition={{ duration: 0.15 }}
+              className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-background"
+            >
+              <CheckCircle2 className="size-4 text-emerald-400" aria-hidden="true" />
+            </motion.span>
+          )}
+          {status === "error" && (
+            <motion.span
+              key="error"
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.6 }}
+              transition={{ duration: 0.15 }}
+              className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-background"
+            >
+              <AlertCircle className="size-4 text-destructive" aria-hidden="true" />
+            </motion.span>
+          )}
+        </AnimatePresence>
 
         {iteration ? (
           <span

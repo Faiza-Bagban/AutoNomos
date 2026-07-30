@@ -9,7 +9,7 @@ def _paper(title: str, source: str, abstract: str = "abstract") -> Paper:
     )
 
 
-async def _run(monkeypatch, arxiv_result, s2_result):
+async def _run(monkeypatch, arxiv_result, s2_result, store_papers=None):
     async def _fake_arxiv(*_a, **_kw):
         if isinstance(arxiv_result, Exception):
             raise arxiv_result
@@ -22,6 +22,10 @@ async def _run(monkeypatch, arxiv_result, s2_result):
 
     monkeypatch.setattr(lit_scout, "search_arxiv", _fake_arxiv)
     monkeypatch.setattr(lit_scout, "search_semantic_scholar", _fake_s2)
+    # Real store_papers hits disk (and downloads an embedding model on first use) -
+    # mocked by default so these tests stay fast/isolated; test_vector_store.py
+    # covers the real implementation.
+    monkeypatch.setattr(lit_scout, "store_papers", store_papers or (lambda *_a, **_kw: None))
 
     state = initial_state("run-1", "graph neural networks")
     return await lit_scout.lit_scout_node(state)
@@ -63,3 +67,21 @@ async def test_marks_error_status_when_both_sources_fail(monkeypatch):
     assert result["papers"] == []
     assert result["agent_statuses"][AgentName.LIT_SCOUT.value] == AgentStatus.ERROR.value
     assert len(result["errors"]) == 2
+
+
+async def test_degrades_gracefully_when_vector_store_persistence_fails(monkeypatch):
+    def _failing_store(*_a, **_kw):
+        raise RuntimeError("disk full")
+
+    result = await _run(
+        monkeypatch,
+        arxiv_result=[_paper("A Paper", "arxiv")],
+        s2_result=[],
+        store_papers=_failing_store,
+    )
+
+    # Persistence is best-effort - a failure there must not affect the papers
+    # returned to the rest of the pipeline, nor flip the node to ERROR status.
+    assert len(result["papers"]) == 1
+    assert result["agent_statuses"][AgentName.LIT_SCOUT.value] == AgentStatus.COMPLETE.value
+    assert any("vector_store" in error for error in result["errors"])

@@ -49,6 +49,9 @@ async def test_runner_streams_content_payload_per_agent(monkeypatch, tmp_path):
 
     monkeypatch.setattr(lit_scout, "search_arxiv", _fake_arxiv)
     monkeypatch.setattr(lit_scout, "search_semantic_scholar", _fake_s2)
+    # store_papers hits real disk (and downloads an embedding model on first use) -
+    # mocked here to keep this test fast/isolated from backend/data/chroma.
+    monkeypatch.setattr(lit_scout, "store_papers", lambda *_a, **_kw: None)
     monkeypatch.setattr(experiment_designer, "call_claude", _fake_design)
     monkeypatch.setattr(code_generator, "call_claude", _fake_code)
     monkeypatch.setattr(critic, "call_claude", _fake_verdict)
@@ -91,6 +94,7 @@ async def test_runner_publishes_error_event_on_agent_failure(tmp_path):
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(lit_scout, "search_arxiv", _fake_arxiv)
         mp.setattr(lit_scout, "search_semantic_scholar", _fake_s2)
+        mp.setattr(lit_scout, "store_papers", lambda *_a, **_kw: None)
         mp.setattr(experiment_designer, "call_claude", _failing_design)
 
         settings = Settings(checkpoint_db_path=str(Path(tmp_path) / "checkpoints.sqlite"))

@@ -16,6 +16,14 @@ to Writer either way. Every LLM-calling node catches `LLMError` and raises
 `AgentExecutionError`, which the runner turns into an `error` SSE event naming the specific
 agent — the run's LangGraph checkpoint up to that point is preserved, so it isn't lost.
 
+Lit Scout also persists every paper it finds into a local Chroma collection
+(`app/core/vector_store.py`), keyed by URL, using Chroma's bundled local embedding
+model (no API key/cost). This makes literature genuinely durable across runs instead
+of being fetched and discarded — a real foundation for retrieval (e.g. reusing
+previously-found papers on a related topic), though the pipeline doesn't yet query it
+back into agent decision-making. Persistence is best-effort: a failure there is logged
+and recorded in the run's errors, never fatal to the pipeline.
+
 ## Setup
 
 ```bash
