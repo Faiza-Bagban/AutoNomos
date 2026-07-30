@@ -35,25 +35,35 @@ async def start_research(
     return ResearchRunCreated(run_id=run_id)
 
 
+async def _stream_events(run_id: str):
+    """Only discards the run on normal completion (the "done" sentinel), not on the
+    client disconnecting (tab reload, flaky network, a free-tier host's proxy idle-
+    timeout dropping a long-lived connection). A disconnect throws GeneratorExit into
+    this generator at its current suspension point; re-raising it (instead of falling
+    through to `else`) leaves the run's queue intact so the client can reconnect and
+    keep watching a pipeline that's still running in the background.
+    """
+    queue = event_bus.get_queue(run_id)
+    try:
+        while True:
+            item = await queue.get()
+            if event_bus.is_done(item):
+                yield {"event": "done", "data": "{}"}
+                break
+            yield {"event": "agent_update", "data": item.model_dump_json()}
+    except GeneratorExit:
+        raise
+    else:
+        event_bus.discard(run_id)
+        _known_runs.discard(run_id)
+
+
 @router.get("/research/{run_id}/events")
 async def research_events(run_id: str):
     if run_id not in _known_runs:
         raise HTTPException(status_code=404, detail="Unknown run_id")
 
-    queue = event_bus.get_queue(run_id)
-    if queue is None:
+    if event_bus.get_queue(run_id) is None:
         raise HTTPException(status_code=410, detail="Run stream already closed")
 
-    async def event_generator():
-        try:
-            while True:
-                item = await queue.get()
-                if event_bus.is_done(item):
-                    yield {"event": "done", "data": "{}"}
-                    break
-                yield {"event": "agent_update", "data": item.model_dump_json()}
-        finally:
-            event_bus.discard(run_id)
-            _known_runs.discard(run_id)
-
-    return EventSourceResponse(event_generator())
+    return EventSourceResponse(_stream_events(run_id))
