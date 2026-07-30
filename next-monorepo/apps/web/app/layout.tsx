@@ -1,3 +1,4 @@
+import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 
 import "@workspace/ui/globals.css"
@@ -10,6 +11,12 @@ const fontMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
 })
+
+export const metadata: Metadata = {
+  title: "AutoNomos — Multi-Agent Research Copilot",
+  description:
+    "Lit Scout, Experiment Designer, Code Generator, Critic, and Writer agents collaborate end-to-end to turn a research topic into a finished report.",
+}
 
 export default function RootLayout({
   children,
