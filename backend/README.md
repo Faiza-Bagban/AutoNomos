@@ -34,7 +34,7 @@ uvicorn app.main:app --reload --port 8000
 
 - `GET /api/health` — liveness + whether `ANTHROPIC_API_KEY` is configured
 - `POST /api/research` — body `{"topic": "...", "max_critic_iterations": 3}`, returns `{"run_id": "..."}` and starts the pipeline in the background
-- `GET /api/research/{run_id}/events` — Server-Sent Events stream of `agent_update` events as each node completes, ending with a `done` event
+- `GET /api/research/{run_id}/events` — Server-Sent Events stream of `agent_update` events as each node completes, ending with a `done` event. Each event's `data` includes `agent_statuses` plus that node's actual output (`papers`, `experiment_design`, `generated_code`, `critic_feedback`/`critic_iteration`, or `final_report`) so a frontend can render real content as it arrives, not just status dots.
 
 ## Test
 

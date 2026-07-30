@@ -66,20 +66,26 @@ export function Hero() {
 
           <motion.div variants={item} className="flex flex-wrap items-center justify-center gap-3">
             <Link
-              href="#pipeline"
+              href="/research"
               className={cn(buttonVariants({ size: "lg" }), "gap-2 bg-gradient-to-r from-indigo-500 to-violet-500 text-white hover:from-indigo-400 hover:to-violet-400")}
             >
-              See how it works
+              Start a research run
               <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+            <Link
+              href="#pipeline"
+              className={cn(buttonVariants({ variant: "outline", size: "lg" }), "gap-2")}
+            >
+              See how it works
             </Link>
             <Link
               href={GITHUB_URL}
               target="_blank"
               rel="noreferrer"
-              className={cn(buttonVariants({ variant: "outline", size: "lg" }), "gap-2")}
+              className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "gap-2")}
             >
               <ExternalLink className="size-4" aria-hidden="true" />
-              View on GitHub
+              GitHub
             </Link>
           </motion.div>
         </motion.div>
