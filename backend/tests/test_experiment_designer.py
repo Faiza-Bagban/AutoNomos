@@ -7,10 +7,10 @@ from app.schemas.state import AgentName, AgentStatus, initial_state
 
 
 async def test_experiment_designer_sets_design_on_success(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         return "## Objective\nDo the thing."
 
-    monkeypatch.setattr(experiment_designer, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(experiment_designer, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "graph neural networks")
     result = await experiment_designer.experiment_designer_node(state)
@@ -20,10 +20,10 @@ async def test_experiment_designer_sets_design_on_success(monkeypatch):
 
 
 async def test_experiment_designer_raises_agent_execution_error_on_llm_failure(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         raise LLMError("rate limited")
 
-    monkeypatch.setattr(experiment_designer, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(experiment_designer, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "graph neural networks")
     with pytest.raises(AgentExecutionError) as exc_info:

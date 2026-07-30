@@ -25,4 +25,4 @@ class AgentEvent(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str = "ok"
-    anthropic_key_configured: bool
+    llm_reachable: bool

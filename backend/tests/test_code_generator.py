@@ -7,10 +7,10 @@ from app.schemas.state import AgentName, AgentStatus, initial_state
 
 
 async def test_extracts_code_from_fenced_block(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         return "Here you go:\n```python\nprint('hi')\n```\n"
 
-    monkeypatch.setattr(code_generator, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(code_generator, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     result = await code_generator.code_generator_node(state)
@@ -20,10 +20,10 @@ async def test_extracts_code_from_fenced_block(monkeypatch):
 
 
 async def test_falls_back_to_raw_text_when_unfenced(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         return "print('hi')"
 
-    monkeypatch.setattr(code_generator, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(code_generator, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     result = await code_generator.code_generator_node(state)
@@ -34,11 +34,11 @@ async def test_falls_back_to_raw_text_when_unfenced(monkeypatch):
 async def test_includes_latest_critic_feedback_in_prompt_when_looping(monkeypatch):
     captured_prompts = []
 
-    async def _fake_call_claude(**kwargs):
+    async def _fake_call_llm(**kwargs):
         captured_prompts.append(kwargs["prompt"])
         return "```python\nprint('revised')\n```"
 
-    monkeypatch.setattr(code_generator, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(code_generator, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     state["generated_code"] = "print('old')"
@@ -51,10 +51,10 @@ async def test_includes_latest_critic_feedback_in_prompt_when_looping(monkeypatc
 
 
 async def test_raises_agent_execution_error_on_llm_failure(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         raise LLMError("boom")
 
-    monkeypatch.setattr(code_generator, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(code_generator, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     with pytest.raises(AgentExecutionError):

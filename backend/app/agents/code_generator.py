@@ -10,7 +10,7 @@ import re
 
 from app.agents.errors import AgentExecutionError
 from app.core.config import get_settings
-from app.core.llm import LLMError, call_claude
+from app.core.llm import LLMError, call_llm
 from app.schemas.state import AgentName, AgentStatus, ResearchState
 
 logger = logging.getLogger(__name__)
@@ -51,9 +51,9 @@ async def code_generator_node(state: ResearchState) -> dict:
     latest_feedback = feedback_history[-1]["comments"] if feedback_history else ""
 
     try:
-        raw = await call_claude(
-            api_key=settings.anthropic_api_key,
-            model=settings.anthropic_model,
+        raw = await call_llm(
+            base_url=settings.ollama_base_url,
+            model=settings.ollama_model,
             system=_SYSTEM_PROMPT,
             prompt=_build_prompt(
                 state["topic"], state["experiment_design"], state["generated_code"], latest_feedback

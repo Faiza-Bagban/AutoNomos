@@ -7,10 +7,10 @@ from app.schemas.state import AgentName, AgentStatus, initial_state
 
 
 async def test_parses_approved_verdict(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         return '```json\n{"approved": true, "comments": "looks good"}\n```'
 
-    monkeypatch.setattr(critic, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(critic, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     result = await critic.critic_node(state)
@@ -23,10 +23,10 @@ async def test_parses_approved_verdict(monkeypatch):
 
 
 async def test_parses_unfenced_json(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         return '{"approved": false, "comments": "needs work"}'
 
-    monkeypatch.setattr(critic, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(critic, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     result = await critic.critic_node(state)
@@ -36,10 +36,10 @@ async def test_parses_unfenced_json(monkeypatch):
 
 
 async def test_degrades_gracefully_on_unparseable_verdict(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         return "I think this code looks fine overall, roughly speaking."
 
-    monkeypatch.setattr(critic, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(critic, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     result = await critic.critic_node(state)
@@ -50,10 +50,10 @@ async def test_degrades_gracefully_on_unparseable_verdict(monkeypatch):
 
 
 async def test_raises_agent_execution_error_on_llm_failure(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         raise LLMError("boom")
 
-    monkeypatch.setattr(critic, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(critic, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     with pytest.raises(AgentExecutionError):

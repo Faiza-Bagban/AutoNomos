@@ -28,7 +28,7 @@ graph TD
         Writer["Writer"]
     end
 
-    Claude[("Claude API")]
+    Ollama[("Ollama — local LLM")]
     ArXiv[("arXiv API")]
     S2[("Semantic Scholar API")]
     Chroma[("Chroma — local vector store")]
@@ -45,10 +45,10 @@ graph TD
     LitScout --> ArXiv
     LitScout --> S2
     LitScout --> Chroma
-    ExpDesigner --> Claude
-    CodeGen --> Claude
-    Critic --> Claude
-    Writer --> Claude
+    ExpDesigner --> Ollama
+    CodeGen --> Ollama
+    Critic --> Ollama
+    Writer --> Ollama
     Orchestrator --> SQLite
 ```
 
@@ -64,7 +64,7 @@ AutoNomos/
 ├── backend/               FastAPI + LangGraph orchestrator (Python)
 │   ├── app/agents/        the 5 agents, the graph, the runner
 │   ├── app/api/           HTTP + SSE routes
-│   ├── app/core/          config, Claude client, event bus, vector store
+│   ├── app/core/          config, Ollama client, event bus, vector store
 │   └── tests/             pytest suite
 └── next-monorepo/
     └── apps/web/          Next.js frontend
@@ -83,7 +83,8 @@ py -3.12 -m venv .venv          # 3.12 recommended — best current wheel suppor
                                  # for chromadb/langgraph among installed versions
 .venv/Scripts/activate           # Windows; `source .venv/bin/activate` on macOS/Linux
 pip install -r requirements.txt
-cp .env.example .env             # fill in ANTHROPIC_API_KEY
+cp .env.example .env
+ollama pull llama3.1:8b          # needs https://ollama.com/download installed + running
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -126,8 +127,11 @@ gracefully rather than fail when a free tier is hit:
 - **Chroma** — runs embedded/local with its own bundled embedding model; no hosted
   vector DB, no API key.
 - **LangGraph checkpoints** — local SQLite file; no external dependency.
-- **Claude API** — uses whatever credit/tier you have on your own `ANTHROPIC_API_KEY`;
-  nothing else in this project calls a paid API.
+- **LLM** — [Ollama](https://ollama.com), running entirely on your own machine. No
+  API key, no per-token billing, no rate limits, ever. See
+  [`backend/README.md`](backend/README.md#deploy) for the tradeoff this creates when
+  deploying the backend to a typical free-tier host (they generally don't have the
+  RAM to run an LLM locally) and two ways around it.
 - **Deployment** — Vercel (frontend) and Render/Railway (backend) free tiers.
 
 ## Known limitations
@@ -157,8 +161,9 @@ working demo before moving on:
 
 1. `feature/backend-orchestrator` — FastAPI skeleton, LangGraph state schema, checkpointing, SSE
 2. `feature/agent-lit-scout` — real arXiv + Semantic Scholar integration
-3. `feature/agent-pipeline` — the remaining 4 agents, the critic loop, the shared Claude client
+3. `feature/agent-pipeline` — the remaining 4 agents, the critic loop, the shared LLM client
 4. `feature/frontend-landing` — animated landing page, 3D hero background
 5. `feature/pipeline-visualizer` — the live `/research` UI, wired to the backend's SSE stream
 6. `feature/integration` — end-to-end verification; found and fixed an SSE-reconnect bug
 7. `fix/polish` — dependency/security review, animation polish, real Chroma wiring, this README
+8. `feature/local-llm-ollama` — swapped Claude for local Ollama inference (no LLM cost, ever)

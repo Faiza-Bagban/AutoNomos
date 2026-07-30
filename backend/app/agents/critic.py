@@ -12,7 +12,7 @@ import re
 
 from app.agents.errors import AgentExecutionError
 from app.core.config import get_settings
-from app.core.llm import LLMError, call_claude
+from app.core.llm import LLMError, call_llm
 from app.schemas.state import AgentName, AgentStatus, ResearchState
 
 logger = logging.getLogger(__name__)
@@ -20,8 +20,8 @@ logger = logging.getLogger(__name__)
 _SYSTEM_PROMPT = (
     "You are the Critic in a multi-agent research copilot, reviewing an experiment design "
     "and its generated code for soundness, correctness, and whether the code actually "
-    "implements the design. Respond with exactly one fenced ```json code block containing "
-    'an object of the form {"approved": true|false, "comments": "..."} and nothing else. '
+    'implements the design. Respond with a JSON object of the form '
+    '{"approved": true|false, "comments": "..."} and nothing else. '
     "Set approved to true only if the code is ready to run as-is."
 )
 
@@ -52,11 +52,12 @@ async def critic_node(state: ResearchState) -> dict:
     errors: list[str] = []
 
     try:
-        raw = await call_claude(
-            api_key=settings.anthropic_api_key,
-            model=settings.anthropic_model,
+        raw = await call_llm(
+            base_url=settings.ollama_base_url,
+            model=settings.ollama_model,
             system=_SYSTEM_PROMPT,
             prompt=_build_prompt(state["experiment_design"], state["generated_code"]),
+            json_mode=True,
         )
     except LLMError as exc:
         logger.warning("Critic failed for run %s: %s", state["run_id"], exc)

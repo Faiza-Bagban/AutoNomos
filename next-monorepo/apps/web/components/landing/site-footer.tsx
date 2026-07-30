@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { ExternalLink } from "lucide-react"
 
-const STACK = ["Next.js", "FastAPI", "LangGraph", "Claude", "Chroma"]
+const STACK = ["Next.js", "FastAPI", "LangGraph", "Ollama", "Chroma"]
 
 export function SiteFooter() {
   return (

@@ -15,9 +15,9 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # --- LLM ---
-    anthropic_api_key: str = ""
-    anthropic_model: str = "claude-sonnet-4-6"
+    # --- LLM (local, via Ollama - no API key, no cost) ---
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.1:8b"
 
     # --- External research APIs (free, no key required) ---
     arxiv_max_results: int = 10

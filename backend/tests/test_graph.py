@@ -49,10 +49,10 @@ async def test_full_pipeline_run_reaches_writer_and_completes_all_agents(monkeyp
     async def _fake_report(**_kwargs):
         return "# Final Report\nfake report"
 
-    monkeypatch.setattr(experiment_designer, "call_claude", _fake_design)
-    monkeypatch.setattr(code_generator, "call_claude", _fake_code)
-    monkeypatch.setattr(critic, "call_claude", _fake_verdict)
-    monkeypatch.setattr(writer, "call_claude", _fake_report)
+    monkeypatch.setattr(experiment_designer, "call_llm", _fake_design)
+    monkeypatch.setattr(code_generator, "call_llm", _fake_code)
+    monkeypatch.setattr(critic, "call_llm", _fake_verdict)
+    monkeypatch.setattr(writer, "call_llm", _fake_report)
 
     # Lit Scout hits the real arXiv/Semantic Scholar APIs in this test (by design -
     # it's the one true end-to-end integration test) and therefore really persists

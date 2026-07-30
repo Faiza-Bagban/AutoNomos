@@ -9,7 +9,7 @@ def test_health_ok():
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert isinstance(body["anthropic_key_configured"], bool)
+    assert isinstance(body["llm_reachable"], bool)
 
 
 def test_root():

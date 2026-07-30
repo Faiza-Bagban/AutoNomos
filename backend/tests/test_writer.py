@@ -7,10 +7,10 @@ from app.schemas.state import AgentName, AgentStatus, initial_state
 
 
 async def test_writer_sets_final_report_on_success(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         return "# Final Report\n..."
 
-    monkeypatch.setattr(writer, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(writer, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     result = await writer.writer_node(state)
@@ -20,10 +20,10 @@ async def test_writer_sets_final_report_on_success(monkeypatch):
 
 
 async def test_writer_raises_agent_execution_error_on_llm_failure(monkeypatch):
-    async def _fake_call_claude(**_kwargs):
+    async def _fake_call_llm(**_kwargs):
         raise LLMError("boom")
 
-    monkeypatch.setattr(writer, "call_claude", _fake_call_claude)
+    monkeypatch.setattr(writer, "call_llm", _fake_call_llm)
 
     state = initial_state("run-1", "topic")
     with pytest.raises(AgentExecutionError):

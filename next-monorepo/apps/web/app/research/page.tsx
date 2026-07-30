@@ -23,6 +23,11 @@ export default function ResearchPage() {
           Give the pipeline a topic and watch Lit Scout, Experiment Designer, Code Generator,
           Critic, and Writer collaborate in real time.
         </p>
+        <p className="mx-auto mt-2 max-w-xl text-balance text-xs text-muted-foreground/70">
+          The 4 LLM-driven agents run on a local model via Ollama — expect each one to take a
+          few minutes on CPU-only hardware (no per-token cost, but noticeably slower than a
+          hosted API). Fewer critic iterations means a faster run.
+        </p>
       </div>
 
       <ResearchForm disabled={isRunning} onSubmit={start} />

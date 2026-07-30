@@ -7,6 +7,7 @@ from sse_starlette.sse import EventSourceResponse
 from app.agents.runner import execute_research_run
 from app.core.config import Settings, get_settings
 from app.core.events import event_bus
+from app.core.llm import is_ollama_reachable
 from app.schemas.api import HealthResponse, ResearchRequest, ResearchRunCreated
 
 router = APIRouter()
@@ -17,7 +18,7 @@ _known_runs: set[str] = set()
 
 @router.get("/health", response_model=HealthResponse)
 async def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
-    return HealthResponse(anthropic_key_configured=bool(settings.anthropic_api_key))
+    return HealthResponse(llm_reachable=await is_ollama_reachable(settings.ollama_base_url))
 
 
 @router.post("/research", response_model=ResearchRunCreated, status_code=202)
