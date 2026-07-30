@@ -1,0 +1,28 @@
+"""Pydantic models for the public HTTP/SSE API (distinct from the internal LangGraph state)."""
+
+from pydantic import BaseModel, Field
+
+
+class ResearchRequest(BaseModel):
+    topic: str = Field(min_length=3, max_length=500)
+    max_critic_iterations: int = Field(default=3, ge=1, le=10)
+
+
+class ResearchRunCreated(BaseModel):
+    run_id: str
+    status: str = "started"
+
+
+class AgentEvent(BaseModel):
+    """One SSE message describing a pipeline state transition."""
+
+    run_id: str
+    agent: str
+    status: str
+    message: str = ""
+    data: dict = Field(default_factory=dict)
+
+
+class HealthResponse(BaseModel):
+    status: str = "ok"
+    anthropic_key_configured: bool

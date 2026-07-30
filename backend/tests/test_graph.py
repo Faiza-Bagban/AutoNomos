@@ -1,0 +1,51 @@
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from app.agents.graph import _route_after_critic, compiled_graph
+from app.schemas.state import AgentName, AgentStatus, initial_state
+
+
+def _state_with_feedback(approved: bool, iteration: int, max_iterations: int = 3):
+    state = initial_state("run-x", "topic", max_critic_iterations=max_iterations)
+    state["critic_iteration"] = iteration
+    state["critic_feedback"] = [{"iteration": iteration, "approved": approved, "comments": ""}]
+    return state
+
+
+def test_route_loops_back_when_not_approved_and_iterations_remain():
+    state = _state_with_feedback(approved=False, iteration=1, max_iterations=3)
+    assert _route_after_critic(state) == AgentName.CODE_GENERATOR.value
+
+
+def test_route_forwards_to_writer_when_approved():
+    state = _state_with_feedback(approved=True, iteration=1, max_iterations=3)
+    assert _route_after_critic(state) == AgentName.WRITER.value
+
+
+def test_route_forwards_to_writer_when_iterations_exhausted():
+    state = _state_with_feedback(approved=False, iteration=3, max_iterations=3)
+    assert _route_after_critic(state) == AgentName.WRITER.value
+
+
+def test_route_defaults_to_code_generator_with_no_feedback_yet():
+    state = initial_state("run-x", "topic")
+    assert _route_after_critic(state) == AgentName.CODE_GENERATOR.value
+
+
+@pytest.mark.asyncio
+async def test_full_pipeline_run_reaches_writer_and_completes_all_agents():
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        db_path = str(Path(tmp_dir) / "checkpoints.sqlite")
+        state = initial_state("run-e2e", "graph neural networks", max_critic_iterations=1)
+
+        async with compiled_graph(db_path) as graph:
+            final_state = await graph.ainvoke(
+                state, config={"configurable": {"thread_id": "run-e2e"}}
+            )
+
+        assert final_state["current_agent"] == AgentName.WRITER.value
+        for agent in AgentName:
+            assert final_state["agent_statuses"][agent.value] == AgentStatus.COMPLETE.value
+        assert final_state["critic_iteration"] == 1

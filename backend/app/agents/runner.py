@@ -1,0 +1,45 @@
+"""Executes the compiled graph for a run and publishes AgentEvents as nodes complete."""
+
+import logging
+
+from app.agents.graph import compiled_graph
+from app.core.events import event_bus
+from app.core.config import Settings
+from app.schemas.api import AgentEvent
+from app.schemas.state import AgentStatus, initial_state
+
+logger = logging.getLogger(__name__)
+
+
+async def execute_research_run(run_id: str, topic: str, max_critic_iterations: int, settings: Settings) -> None:
+    state = initial_state(run_id, topic, max_critic_iterations)
+    config = {"configurable": {"thread_id": run_id}}
+
+    try:
+        async with compiled_graph(settings.checkpoint_db_path) as graph:
+            async for update in graph.astream(state, config=config, stream_mode="updates"):
+                for node_name, partial_state in update.items():
+                    await event_bus.publish(
+                        AgentEvent(
+                            run_id=run_id,
+                            agent=node_name,
+                            status=AgentStatus.COMPLETE.value,
+                            data={
+                                k: v
+                                for k, v in partial_state.items()
+                                if k in ("agent_statuses", "critic_iteration")
+                            },
+                        )
+                    )
+    except Exception as exc:  # noqa: BLE001 - surfaced to the client as an error event
+        logger.exception("Research run %s failed", run_id)
+        await event_bus.publish(
+            AgentEvent(
+                run_id=run_id,
+                agent="pipeline",
+                status=AgentStatus.ERROR.value,
+                message=str(exc),
+            )
+        )
+    finally:
+        await event_bus.close(run_id)
