@@ -17,6 +17,7 @@ export interface Paper {
   url: string
   source: string
   published: string
+  venue?: string
 }
 
 export interface CriticFeedback {

@@ -29,6 +29,7 @@ def _run_search(query: str, max_results: int) -> list[Paper]:
                 url=result.entry_id,
                 source="arxiv",
                 published=result.published.isoformat() if result.published else "",
+                venue="arXiv preprint",
             )
         )
     return papers

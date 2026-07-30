@@ -17,12 +17,17 @@ class Settings(BaseSettings):
 
     # --- LLM (local, via Ollama - no API key, no cost) ---
     ollama_base_url: str = "http://localhost:11434"
-    ollama_model: str = "llama3.1:8b"
+    # 3b instead of 8b: ~4x faster on CPU-only hardware (measured: ~49s vs ~194s for an
+    # Experiment Designer-sized generation) with comparable coherence for this pipeline's
+    # structured tasks. Bump back to a larger model via .env if you have a GPU.
+    ollama_model: str = "llama3.2:3b"
 
     # --- External research APIs (free, no key required) ---
     arxiv_max_results: int = 10
     semantic_scholar_api_key: str = ""  # optional, raises free-tier rate limit
     semantic_scholar_base_url: str = "https://api.semanticscholar.org/graph/v1"
+    crossref_base_url: str = "https://api.crossref.org/works"
+    crossref_max_results: int = 10
 
     # --- Vector store ---
     chroma_persist_dir: str = str(BACKEND_ROOT / "data" / "chroma")

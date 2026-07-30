@@ -14,7 +14,13 @@ _SYSTEM_PROMPT = (
     "You are the Writer in a multi-agent research copilot. Compile the pipeline's output "
     "into a polished final research report in markdown, suitable for a reader who wasn't "
     "involved in producing it. Include the experiment design, a summary of the generated "
-    "code and what it does, the critic review history, and cite the literature reviewed. "
+    "code and what it does, and the critic review history. "
+    "You are given a numbered literature list like '[1] Title (Authors; Venue, Year) - URL'. "
+    "Whenever you state a fact or method that comes from one of these papers, cite it inline "
+    "using that same bracketed number, e.g. 'contrastive objectives improve robustness [2].' "
+    "Do not invent your own numbering and do not cite a number that isn't in the list. "
+    "End the report with a '## References' section listing every numbered paper exactly once, "
+    "in the format '[n] Authors. Title. Venue, Year. URL.' "
     "Respond in markdown only - no preamble."
 )
 
@@ -28,7 +34,7 @@ def _build_prompt(state: ResearchState) -> str:
         f"Critic review history:\n{format_critic_history(state['critic_feedback'])}\n\n"
         "Write the final report now, with sections: # <Title>, ## Summary, "
         "## Literature Review, ## Experiment Design, ## Implementation, ## Critic Review, "
-        "## Conclusion."
+        "## Conclusion, ## References."
     )
 
 

@@ -8,3 +8,7 @@ class ArxivSearchError(LiteratureSearchError):
 
 class SemanticScholarError(LiteratureSearchError):
     pass
+
+
+class CrossrefError(LiteratureSearchError):
+    pass

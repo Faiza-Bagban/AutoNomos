@@ -52,6 +52,7 @@ async def test_success_maps_results_to_papers(monkeypatch):
                 "authors": [{"name": "Grace Hopper"}],
                 "url": "https://semanticscholar.org/paper/abc",
                 "year": 2023,
+                "venue": "NeurIPS",
             }
         ]
     }
@@ -65,6 +66,7 @@ async def test_success_maps_results_to_papers(monkeypatch):
     assert papers[0]["title"] == "GNNs for Drug Discovery"
     assert papers[0]["source"] == "semantic_scholar"
     assert papers[0]["published"] == "2023"
+    assert papers[0]["venue"] == "NeurIPS"
 
 
 async def test_retries_once_after_429_then_succeeds(monkeypatch):

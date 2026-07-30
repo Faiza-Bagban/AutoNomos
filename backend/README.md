@@ -5,11 +5,19 @@ Experiment Designer → Code Generator → Critic → Writer).
 
 All 5 agents are implemented:
 
-- **Lit Scout** — arXiv + Semantic Scholar (`app/agents/lit_scout.py`)
+- **Lit Scout** — arXiv + Semantic Scholar + CrossRef (`app/agents/lit_scout.py`), queried
+  concurrently. CrossRef indexes DOI metadata across nearly all publishers, including
+  IEEE and ACM journals/conferences - broadening literature coverage without needing
+  IEEE Xplore's registered API key or scraping ACM's paywalled site (neither of which
+  has a legitimate free, unauthenticated option). Every returned paper is numbered
+  ([1], [2], ...) so the Writer can cite it consistently rather than inventing its own
+  numbering.
 - **Experiment Designer**, **Code Generator**, **Critic**, **Writer** — driven by a
   local LLM via [Ollama](https://ollama.com) (`app/agents/{experiment_designer,code_generator,critic,writer}.py`),
   sharing the retrying client in `app/core/llm.py`. No API key, no per-token cost,
-  no rate limits — runs entirely on your own machine.
+  no rate limits — runs entirely on your own machine. The Writer produces proper
+  citations: bracketed in-text references like `[3]` matching Lit Scout's numbered
+  list, plus a `## References` section with full author/title/venue/URL per entry.
 
 The Critic loop (`app/agents/graph.py`) sends the pipeline back to Code Generator with
 the Critic's feedback until it's approved or `max_critic_iterations` is hit, then forwards
@@ -40,10 +48,12 @@ installer starts it automatically; otherwise `ollama serve`), and pull the defau
 model:
 
 ```bash
-ollama pull llama3.1:8b
+ollama pull llama3.2:3b
 ```
 
-Using a different model? Update `OLLAMA_MODEL` in `.env` to match.
+Using a different model? Update `OLLAMA_MODEL` in `.env` to match. `llama3.2:3b` is
+the speed-tuned default for CPU-only hardware - see the timing note below before
+switching to something bigger.
 
 ## Run
 
@@ -63,10 +73,17 @@ pytest
 
 ## Free-tier notes
 
-- **arXiv API**: free, unauthenticated, no rate-limit key required.
+- **arXiv API**: free, unauthenticated, no rate-limit key required (though it does
+  rate-limit under heavy automated use - handled the same way as Semantic Scholar's
+  429s: caught, logged, degrades gracefully to whatever other sources succeeded).
 - **Semantic Scholar API**: free without a key at a lower rate limit; set
   `SEMANTIC_SCHOLAR_API_KEY` to raise it (still free — request one at
   semanticscholar.org/product/api).
+- **CrossRef API**: free, unauthenticated, no signup, no rate-limit key - identifies
+  itself with a descriptive User-Agent (CrossRef's "polite pool" convention) rather
+  than an API key. Covers IEEE/ACM/Springer/Elsevier/etc. DOI metadata; abstracts are
+  present for some records and absent for others (that metadata field is optional and
+  not every publisher submits it) - Lit Scout handles either case.
 - **Chroma**: runs embedded/local (`CHROMA_PERSIST_DIR`), no hosted DB cost.
 - **LangGraph checkpoints**: local SQLite file (`CHECKPOINT_DB_PATH`), makes
   runs resumable across restarts with no external dependency.
@@ -75,12 +92,22 @@ pytest
   multiple instances would need a shared broker (e.g. Redis pub/sub).
 - **LLM**: [Ollama](https://ollama.com) runs entirely locally — no API key, no
   per-token billing, no rate limits. The only cost is your own machine's compute -
-  and on CPU-only hardware, that cost is real: a full pipeline run (`llama3.1:8b`,
-  no GPU, `max_critic_iterations=1`) was timed end-to-end at ~20 minutes (Lit Scout
-  5s, Experiment Designer ~3min, Code Generator ~5.5min, Critic ~3.5min, Writer
-  ~8min). Each additional critic iteration re-runs Code Generator + Critic, adding
-  roughly another 9 minutes. A GPU (or a smaller/quantized model) will be
-  substantially faster; budget accordingly for live demos.
+  and on CPU-only hardware, that cost is real. Two full pipeline runs were timed
+  end-to-end (no GPU, `max_critic_iterations=1`):
+  - `llama3.1:8b`: ~20 min total (Lit Scout 5s, Experiment Designer ~3min, Code
+    Generator ~5.5min, Critic ~3.5min, Writer ~8min).
+  - `llama3.2:3b` (the default): ~16 min total on a *harder*, more heavily-cited
+    prompt (Lit Scout 5-90s depending on whether arXiv/S2 are rate-limiting that
+    run, Experiment Designer ~2min, Code Generator ~2min, Critic ~1.4min, Writer
+    ~9min). The earlier pipeline stages are genuinely ~2-3x faster with the smaller
+    model; Writer didn't speed up proportionally because generating proper
+    citations (in-text `[n]` + a full References section) is real additional work
+    that partly offsets the per-token speedup. Net effect: meaningfully faster, not
+    a flat 3x - honest expectations matter more here than a clean number.
+  - Each additional critic iteration re-runs Code Generator + Critic, adding
+    roughly another 3-9 minutes depending on model. A GPU (this was tested on
+    integrated graphics only - Ollama ran 100% CPU) will be substantially faster;
+    budget accordingly for live demos.
 
 ## Deploy
 

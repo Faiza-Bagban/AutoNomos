@@ -2,7 +2,7 @@
 
 import operator
 from enum import StrEnum
-from typing import Annotated, TypedDict
+from typing import Annotated, NotRequired, TypedDict
 
 
 class AgentName(StrEnum):
@@ -25,8 +25,11 @@ class Paper(TypedDict):
     authors: list[str]
     abstract: str
     url: str
-    source: str  # "arxiv" | "semantic_scholar"
+    source: str  # "arxiv" | "semantic_scholar" | "crossref"
     published: str  # ISO date string, may be empty if unknown
+    venue: NotRequired[str]  # journal/conference name, e.g. "IEEE Transactions on ..." - not
+    # every source provides one, so callers should use paper.get("venue", "") rather than
+    # paper["venue"]
 
 
 class CriticFeedback(TypedDict):

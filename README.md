@@ -2,8 +2,10 @@
 
 A multi-agent research copilot. Give it a topic; five specialized agents —
 **Lit Scout**, **Experiment Designer**, **Code Generator**, **Critic**, and **Writer** —
-collaborate in real time to search the literature, design an experiment, write code,
-self-review it, and compile a final report, streamed live to the browser as it happens.
+collaborate in real time to search the literature (arXiv, Semantic Scholar, and
+CrossRef — covering IEEE/ACM-published work too), design an experiment, write code,
+self-review it, and compile a final report with proper numbered citations, streamed
+live to the browser as it happens.
 
 > **Demo:** _screenshot/GIF placeholder — record a run of `/research` and drop it here._
 > `docs/demo.gif`
@@ -31,6 +33,7 @@ graph TD
     Ollama[("Ollama — local LLM")]
     ArXiv[("arXiv API")]
     S2[("Semantic Scholar API")]
+    CrossRef[("CrossRef API<br/>DOI metadata incl. IEEE/ACM")]
     Chroma[("Chroma — local vector store")]
     SQLite[("SQLite — LangGraph checkpoints")]
 
@@ -44,11 +47,12 @@ graph TD
 
     LitScout --> ArXiv
     LitScout --> S2
+    LitScout --> CrossRef
     LitScout --> Chroma
     ExpDesigner --> Ollama
     CodeGen --> Ollama
     Critic --> Ollama
-    Writer --> Ollama
+    Writer -->|"in-text [n] citations +<br/>References section"| Ollama
     Orchestrator --> SQLite
 ```
 
@@ -84,7 +88,7 @@ py -3.12 -m venv .venv          # 3.12 recommended — best current wheel suppor
 .venv/Scripts/activate           # Windows; `source .venv/bin/activate` on macOS/Linux
 pip install -r requirements.txt
 cp .env.example .env
-ollama pull llama3.1:8b          # needs https://ollama.com/download installed + running
+ollama pull llama3.2:3b          # needs https://ollama.com/download installed + running
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -109,10 +113,11 @@ to run the pipeline (needs the backend running).
 cd backend && pytest
 ```
 
-47 tests cover agent logic (success/failure/degradation paths for every node), the
-critic loop's routing, the SSE event payload and reconnect behavior, and the vector
-store. The frontend doesn't have an automated test suite (out of scope for this
-project) — verify UI changes by running both servers and exercising `/research`.
+58 tests cover agent logic (success/failure/degradation paths for every node, all
+three literature sources), the critic loop's routing, the SSE event payload and
+reconnect behavior, and the vector store. The frontend doesn't have an automated
+test suite (out of scope for this project) — verify UI changes by running both
+servers and exercising `/research`.
 
 ## Zero-cost constraints
 
@@ -124,6 +129,15 @@ gracefully rather than fail when a free tier is hit:
   hit that limit repeatedly during development; Lit Scout's 429 retry/backoff and
   graceful degradation to arXiv-only results were exercised for real, not just in
   theory). Set `SEMANTIC_SCHOLAR_API_KEY` to raise it — still free.
+- **CrossRef API** — free, unauthenticated, no signup, indexes DOI metadata across
+  nearly all publishers (including IEEE and ACM). This is the answer to "search IEEE
+  Xplore and ACM": IEEE's own API needs a personally-registered free key, and ACM has
+  no public API at all (scraping it would violate their terms of service) — CrossRef
+  legitimately covers similar ground with zero setup. Verified live: a query on
+  "software defined networking" returned real IEEE conference papers (IFIP Networking,
+  IEEE Cloud Computing, etc.) with correct DOIs, after arXiv and Semantic Scholar both
+  happened to be rate-limited in that same run — the pipeline still completed using
+  CrossRef's results alone.
 - **Chroma** — runs embedded/local with its own bundled embedding model; no hosted
   vector DB, no API key.
 - **LangGraph checkpoints** — local SQLite file; no external dependency.
@@ -167,3 +181,6 @@ working demo before moving on:
 6. `feature/integration` — end-to-end verification; found and fixed an SSE-reconnect bug
 7. `fix/polish` — dependency/security review, animation polish, real Chroma wiring, this README
 8. `feature/local-llm-ollama` — swapped Claude for local Ollama inference (no LLM cost, ever)
+9. `feature/faster-model-citations-crossref` — faster default model, proper numbered
+   citations in the final report, CrossRef as a third literature source (covering
+   IEEE/ACM-published work without needing a registered key or scraping)

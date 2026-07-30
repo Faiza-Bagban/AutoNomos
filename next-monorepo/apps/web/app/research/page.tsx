@@ -24,9 +24,10 @@ export default function ResearchPage() {
           Critic, and Writer collaborate in real time.
         </p>
         <p className="mx-auto mt-2 max-w-xl text-balance text-xs text-muted-foreground/70">
-          The 4 LLM-driven agents run on a local model via Ollama — expect each one to take a
-          few minutes on CPU-only hardware (no per-token cost, but noticeably slower than a
-          hosted API). Fewer critic iterations means a faster run.
+          The 4 LLM-driven agents run on a local model via Ollama (no per-token cost, but
+          noticeably slower than a hosted API on CPU-only hardware) — expect roughly 15-20
+          minutes end-to-end, with Writer taking longest since it also compiles proper
+          numbered citations. Fewer critic iterations means a faster run.
         </p>
       </div>
 
@@ -84,7 +85,7 @@ export default function ResearchPage() {
                       {paper.title}
                     </a>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {paper.source} · {paper.published}
+                      {paper.venue || paper.source} · {paper.published}
                     </p>
                   </motion.li>
                 ))}

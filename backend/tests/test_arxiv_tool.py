@@ -39,6 +39,7 @@ async def test_search_arxiv_maps_results_to_papers(monkeypatch):
     assert paper["authors"] == ["Ada Lovelace"]
     assert paper["source"] == "arxiv"
     assert paper["published"].startswith("2024-01-01")
+    assert paper["venue"] == "arXiv preprint"
 
 
 async def test_search_arxiv_wraps_arxiv_error(monkeypatch):
