@@ -3,11 +3,14 @@
 import { motion } from "framer-motion"
 import { AlertCircle } from "lucide-react"
 
+import { ExportButton } from "@/components/pipeline/export-button"
 import { FinalReport } from "@/components/pipeline/final-report"
+import { LiteratureReview } from "@/components/pipeline/literature-review"
 import { LiveLog } from "@/components/pipeline/live-log"
 import { PipelineVisualizer } from "@/components/pipeline/pipeline-visualizer"
 import { ResearchForm } from "@/components/pipeline/research-form"
 import { useResearchRun } from "@/hooks/use-research-run"
+import { researchExportUrl } from "@/lib/api"
 
 export default function ResearchPage() {
   const { state, start } = useResearchRun()
@@ -20,8 +23,8 @@ export default function ResearchPage() {
           Start a research run
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-balance text-muted-foreground">
-          Give the pipeline a topic and watch Lit Scout, Experiment Designer, Code Generator,
-          Critic, and Writer collaborate in real time.
+          Give the pipeline a topic and watch Lit Scout, Literature Reviewer, Experiment
+          Designer, Code Generator, Critic, and Writer collaborate in real time.
         </p>
         <p className="mx-auto mt-2 max-w-xl text-balance text-xs text-muted-foreground/70">
           The 4 LLM-driven agents run on a local model via Ollama (no per-token cost, but
@@ -91,6 +94,14 @@ export default function ResearchPage() {
                 ))}
               </ul>
             </section>
+          )}
+
+          <LiteratureReview review={state.literatureReview} gaps={state.researchGaps} />
+
+          {state.runId && state.literatureReview && (
+            <div className="flex justify-end">
+              <ExportButton exportUrl={researchExportUrl(state.runId)} />
+            </div>
           )}
 
           <FinalReport report={state.finalReport} />

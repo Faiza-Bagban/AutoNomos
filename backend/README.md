@@ -114,9 +114,10 @@ All 6 agents are implemented:
   for the Literature Reviewer node via the real SSE stream, then hit `/export`
   mid-pipeline and got back a valid 72KB zip with correct real content.
 
-  **Not yet wired up**: no frontend UI for `target_journal` or a download button
-  yet (a future slice) - the endpoint itself is complete and tested
-  (`tests/test_latex_zip.py`, plus route tests in `tests/test_routes.py`).
+  The endpoint is fully tested (`tests/test_latex_zip.py`, plus route tests in
+  `tests/test_routes.py`) and has a frontend UI on `/research` (see the root
+  README's Slice 5 entry): a `target_journal` input, an inline Literature Review
+  + Research Gaps preview, and a "Download LaTeX Package (.zip)" button.
   **No compile verification beyond a local, skip-if-missing smoke test**: this
   project's dev environment has no LaTeX toolchain, so "compiles cleanly on
   Overleaf" is approached via structural checks (every `\input` path present,

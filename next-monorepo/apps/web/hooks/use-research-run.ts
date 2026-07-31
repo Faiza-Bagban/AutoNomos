@@ -27,6 +27,8 @@ export interface ResearchRunState {
   runId: string | null
   agentStatuses: Record<PipelineAgent, AgentStatus>
   papers: Paper[]
+  literatureReview: string
+  researchGaps: string
   experimentDesign: string
   generatedCode: string
   criticFeedback: CriticFeedback[]
@@ -50,6 +52,8 @@ function initialState(): ResearchRunState {
     runId: null,
     agentStatuses: initialAgentStatuses(),
     papers: [],
+    literatureReview: "",
+    researchGaps: "",
     experimentDesign: "",
     generatedCode: "",
     criticFeedback: [],
@@ -75,13 +79,13 @@ export function useResearchRun() {
   React.useEffect(() => closeStream, [closeStream])
 
   const start = React.useCallback(
-    async (topic: string, maxCriticIterations: number) => {
+    async (topic: string, maxCriticIterations: number, targetJournal: string = "") => {
       closeStream()
       setState({ ...initialState(), phase: "starting" })
 
       let runId: string
       try {
-        const response = await startResearch(topic, maxCriticIterations)
+        const response = await startResearch(topic, maxCriticIterations, targetJournal)
         runId = response.run_id
       } catch (error) {
         const message = error instanceof ApiError ? error.message : "Failed to start research run"
@@ -126,6 +130,8 @@ export function useResearchRun() {
             }
           }
           if (event.data.papers) next.papers = event.data.papers
+          if (event.data.literature_review) next.literatureReview = event.data.literature_review
+          if (event.data.research_gaps) next.researchGaps = event.data.research_gaps
           if (event.data.experiment_design) next.experimentDesign = event.data.experiment_design
           if (event.data.generated_code) next.generatedCode = event.data.generated_code
           if (event.data.critic_feedback) next.criticFeedback = event.data.critic_feedback

@@ -9,14 +9,19 @@ export interface StartResearchResponse {
 
 export async function startResearch(
   topic: string,
-  maxCriticIterations: number
+  maxCriticIterations: number,
+  targetJournal: string = ""
 ): Promise<StartResearchResponse> {
   let response: Response
   try {
     response = await fetch(`${API_URL}/api/research`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ topic, max_critic_iterations: maxCriticIterations }),
+      body: JSON.stringify({
+        topic,
+        max_critic_iterations: maxCriticIterations,
+        target_journal: targetJournal,
+      }),
     })
   } catch (cause) {
     const reason = cause instanceof Error ? cause.message : String(cause)
@@ -33,4 +38,8 @@ export async function startResearch(
 
 export function researchEventsUrl(runId: string): string {
   return `${API_URL}/api/research/${runId}/events`
+}
+
+export function researchExportUrl(runId: string): string {
+  return `${API_URL}/api/research/${runId}/export`
 }

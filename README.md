@@ -24,6 +24,7 @@ graph TD
     subgraph Backend["FastAPI Backend (Render / Railway)"]
         API["REST API<br/>POST /api/research"]
         SSE["SSE stream<br/>GET /api/research/:id/events"]
+        Export["LaTeX export<br/>GET /api/research/:id/export"]
         Orchestrator["LangGraph orchestrator"]
         LitScout["Lit Scout"]
         LitReviewer["Literature Reviewer"]
@@ -42,9 +43,11 @@ graph TD
     Chroma[("Chroma — local vector store")]
     SQLite[("SQLite — LangGraph checkpoints")]
 
-    Research -->|"topic"| API --> Orchestrator
+    Research -->|"topic + target_journal"| API --> Orchestrator
     Research <-->|"live agent_update events"| SSE
     Orchestrator --> SSE
+    Research -->|"Download LaTeX Package"| Export
+    Export -->|"reads checkpointed state"| SQLite
 
     Orchestrator --> LitScout --> LitReviewer --> ExpDesigner --> CodeGen --> Critic
     Critic -->|"changes requested,<br/>iterations remain"| CodeGen
@@ -201,18 +204,25 @@ gracefully rather than fail when a free tier is hit:
   through them). `eslint`'s own `brace-expansion` advisory is a dev-time-only
   dependency, not shipped to production. Documented here rather than silently ignored;
   worth revisiting each time Next.js ships a patch release.
-- **No automated frontend tests.** UI correctness here was verified by hand (typecheck,
-  lint, production build, and live browser runs via Playwright against the real
-  backend) rather than an automated suite.
+- **No automated frontend tests.** UI correctness here was verified by hand: typecheck,
+  lint, and production build all pass, and the exact request/response shapes the UI
+  depends on (SSE event field names, CORS headers on both the frontend's origin and
+  the new export endpoint, the literature-reviewer stage's payload) were verified
+  live against the real running backend. No Playwright/browser-automation tool was
+  available in the session that built the Slice 5 frontend work specifically, so
+  that slice's actual rendered-DOM behavior (as opposed to the data it consumes)
+  wasn't screenshot-verified - a narrower form of "verified by hand" than earlier
+  slices, worth a manual click-through before relying on it for a demo.
 - **LaTeX export doesn't write your paper for you.** Only Introduction, Literature
   Review, and References are auto-populated; Abstract, Methodology, Results &
   Discussion, and Conclusion are left as `% TODO:` placeholders on purpose - this
   is a structured drafting aid, not a paper generator. `GET /api/research/{run_id}/export`
   (Slice 4) returns a real, self-contained `.zip` (bundled template `.cls`/`.bst`
-  files, split section `.tex` files, `refs.bib`, a generated `README.txt`) -
-  live-verified against a real in-progress run - but there's no frontend UI or
-  download button for it yet (planned as a later slice). "Compiles cleanly on
-  Overleaf" is approached via structural checks (every `\input` path present,
+  files, split section `.tex` files, `refs.bib`, a generated `README.txt`), with a
+  "Download LaTeX Package (.zip)" button on `/research` (Slice 5) that appears as
+  soon as the Literature Reviewer stage completes - no need to wait for the full
+  pipeline. "Compiles cleanly on Overleaf" is approached via structural checks
+  (every `\input` path present,
   every `\cite{}` resolvable in `refs.bib`) plus an opt-in `pdflatex` smoke test
   that's skipped, not faked, in this project's toolchain-less dev environment.
   Two sourcing caveats on the bundled templates, both documented in
@@ -268,3 +278,14 @@ working demo before moving on:
     mid-pipeline or after a backend restart. Live-verified: started a real run,
     waited for the Literature Reviewer via SSE, then downloaded a real, correctly
     structured zip. Frontend UI (download button) is still Slice 5.
+14. `feat/lit-review-journal-export` (Slice 5) — frontend: a `target_journal`
+    input on the `/research` form, an inline Literature Review + Research Gaps
+    preview (reusing the existing markdown-rendering pattern), and a "Download
+    LaTeX Package (.zip)" button that appears as soon as the Literature Reviewer
+    stage completes. Also closed a real pre-existing gap found while wiring this
+    up: the pipeline visualizer and SSE consumer never accounted for the
+    Literature Reviewer node added in Slice 2 at all - fixed alongside this
+    slice's own work. No new dependencies; typecheck/lint/build all pass, and the
+    exact data the UI depends on (SSE payload shape, CORS on both the events and
+    export endpoints) was verified live against the real backend - see "Known
+    limitations" for what wasn't (rendered-DOM/browser verification).

@@ -4,9 +4,10 @@ import Markdown from "react-markdown"
 /**
  * No @tailwindcss/typography plugin is installed, so markdown elements are
  * styled directly via descendant arbitrary-variant classes instead of the
- * usual `prose` class - avoids adding a whole plugin for one page.
+ * usual `prose` class - avoids adding a whole plugin for one page. Exported so
+ * other markdown-rendering sections (e.g. LiteratureReview) share the same look.
  */
-const MARKDOWN_CLASSES = [
+export const MARKDOWN_CLASSES = [
   "[&_h1]:mb-4 [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:tracking-tight",
   "[&_h2]:mb-3 [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight",
   "[&_h3]:mb-2 [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-medium",

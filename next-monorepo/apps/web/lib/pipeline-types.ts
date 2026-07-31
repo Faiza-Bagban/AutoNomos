@@ -1,5 +1,6 @@
 export const AGENT_ORDER = [
   "lit_scout",
+  "literature_reviewer",
   "experiment_designer",
   "code_generator",
   "critic",
@@ -20,6 +21,15 @@ export interface Paper {
   venue?: string
 }
 
+export interface PaperNote {
+  paper_index: number
+  contribution: string
+  method: string
+  dataset_domain: string
+  key_result: string
+  limitation: string
+}
+
 export interface CriticFeedback {
   iteration: number
   approved: boolean
@@ -29,6 +39,9 @@ export interface CriticFeedback {
 export interface AgentEventData {
   agent_statuses?: Record<string, AgentStatus>
   papers?: Paper[]
+  paper_notes?: PaperNote[]
+  literature_review?: string
+  research_gaps?: string
   experiment_design?: string
   generated_code?: string
   critic_feedback?: CriticFeedback[]
