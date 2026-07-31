@@ -1,12 +1,13 @@
 # AutoNomos
 
-A multi-agent research copilot. Give it a topic; five specialized agents —
-**Lit Scout**, **Experiment Designer**, **Code Generator**, **Critic**, and **Writer** —
-collaborate in real time to search the literature (arXiv, Semantic Scholar, CrossRef,
-and OpenAlex — covering IEEE/ACM-published work too, plus optional IEEE Xplore),
-check open-access full-text availability, design an experiment, write code,
-self-review it, and compile a final report with proper numbered citations, streamed
-live to the browser as it happens.
+A multi-agent research copilot. Give it a topic; six specialized agents —
+**Lit Scout**, **Literature Reviewer**, **Experiment Designer**, **Code Generator**,
+**Critic**, and **Writer** — collaborate in real time to search the literature (arXiv,
+Semantic Scholar, CrossRef, and OpenAlex — covering IEEE/ACM-published work too, plus
+optional IEEE Xplore), check open-access full-text availability, synthesize a themed
+literature review with a distinct research-gaps analysis, design an experiment that
+targets one of those gaps, write code, self-review it, and compile a final report with
+proper numbered citations, streamed live to the browser as it happens.
 
 > **Demo:** _screenshot/GIF placeholder — record a run of `/research` and drop it here._
 > `docs/demo.gif`
@@ -25,6 +26,7 @@ graph TD
         SSE["SSE stream<br/>GET /api/research/:id/events"]
         Orchestrator["LangGraph orchestrator"]
         LitScout["Lit Scout"]
+        LitReviewer["Literature Reviewer"]
         ExpDesigner["Experiment Designer"]
         CodeGen["Code Generator"]
         Critic["Critic"]
@@ -44,7 +46,7 @@ graph TD
     Research <-->|"live agent_update events"| SSE
     Orchestrator --> SSE
 
-    Orchestrator --> LitScout --> ExpDesigner --> CodeGen --> Critic
+    Orchestrator --> LitScout --> LitReviewer --> ExpDesigner --> CodeGen --> Critic
     Critic -->|"changes requested,<br/>iterations remain"| CodeGen
     Critic -->|"approved or<br/>iterations exhausted"| Writer
 
@@ -54,6 +56,7 @@ graph TD
     LitScout --> OpenAlex
     LitScout -->|"per-paper enrichment,<br/>opt-in"| Unpaywall
     LitScout --> Chroma
+    LitReviewer -->|"synthesis + gap analysis,<br/>feeds ExpDesigner"| Ollama
     ExpDesigner --> Ollama
     CodeGen --> Ollama
     Critic --> Ollama
@@ -71,7 +74,7 @@ losing the run.
 ```
 AutoNomos/
 ├── backend/               FastAPI + LangGraph orchestrator (Python)
-│   ├── app/agents/        the 5 agents, the graph, the runner
+│   ├── app/agents/        the 6 agents, the graph, the runner
 │   ├── app/api/           HTTP + SSE routes
 │   ├── app/core/          config, Ollama client, event bus, vector store
 │   └── tests/             pytest suite
@@ -118,12 +121,12 @@ to run the pipeline (needs the backend running).
 cd backend && pytest
 ```
 
-86 tests cover agent logic (success/failure/degradation paths for every node, all six
+101 tests cover agent logic (success/failure/degradation paths for every node, all six
 literature sources including cross-source DOI dedup, full-text enrichment, and the
-high-impact/ACM tagging), the critic loop's routing, the SSE event payload and
-reconnect behavior, and the vector store. The frontend doesn't have an automated
-test suite (out of scope for this project) — verify UI changes by running both
-servers and exercising `/research`.
+high-impact/ACM tagging, the Literature Reviewer's parsing/fallback behavior), the
+critic loop's routing, the SSE event payload and reconnect behavior, and the vector
+store. The frontend doesn't have an automated test suite (out of scope for this
+project) — verify UI changes by running both servers and exercising `/research`.
 
 ## Zero-cost constraints
 
@@ -174,6 +177,14 @@ gracefully rather than fail when a free tier is hit:
 - **IEEE Xplore's client is unverified.** No registered key was available in this
   environment to test it against a real response; it's implemented defensively
   against IEEE's public API docs and off by default.
+- **Literature Reviewer's gap analysis is honestly mediocre on small models, and only
+  somewhat better on bigger ones.** A live side-by-side comparison (same real papers)
+  found `llama3.2:3b`'s gap analysis leaned toward restating individual papers' own
+  stated limitations rather than genuine cross-paper synthesis; `llama3.1:8b` (2.4x
+  slower) was *somewhat* more synthesized but not dramatically better. This is a
+  genuinely harder reasoning task than the pipeline's other steps - see
+  `backend/README.md` for the full comparison. Don't expect either model size to
+  produce publication-quality gap analysis without further prompt work.
 - **Vector store isn't retrieval-augmented yet.** Lit Scout persists every paper it
   finds into Chroma (`backend/app/core/vector_store.py`), but no agent queries it back
   — it's a real, working persistence layer, not yet used for cross-run retrieval or
@@ -212,3 +223,10 @@ working demo before moving on:
     two more literature sources, Unpaywall full-text enrichment, DOI-based cross-
     source dedup, ACM full-text tagging, and a locally-computed `high_impact` signal
     (see "Known limitations" for why this isn't Scimago SJR quartile filtering)
+11. `feat/lit-review-journal-export` (Slice 2) — new Literature Reviewer agent
+    (Lit Scout → **Literature Reviewer** → Experiment Designer): structured per-paper
+    notes, a thematically-grouped literature review, a distinct cross-paper gap
+    analysis that feeds forward into Experiment Designer's prompt, best-effort
+    full-text PDF extraction (`pypdf`) for papers Unpaywall found, and per-agent
+    model overrides so this one step can use a bigger model than the rest of the
+    pipeline without changing everything else

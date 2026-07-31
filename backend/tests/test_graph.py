@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from app.agents import code_generator, critic, experiment_designer, lit_scout, writer
+from app.agents import code_generator, critic, experiment_designer, lit_scout, literature_reviewer, writer
 from app.agents.graph import _route_after_critic, compiled_graph
 from app.core.config import Settings
 from app.schemas.state import AgentName, AgentStatus, initial_state
@@ -37,6 +37,12 @@ def test_route_defaults_to_code_generator_with_no_feedback_yet():
 
 @pytest.mark.asyncio
 async def test_full_pipeline_run_reaches_writer_and_completes_all_agents(monkeypatch, tmp_path):
+    async def _fake_review(**_kwargs):
+        return (
+            '```json\n{"paper_notes": [], "literature_review": "fake review [1]", '
+            '"research_gaps": "fake gaps"}\n```'
+        )
+
     async def _fake_design(**_kwargs):
         return "## Objective\nfake design"
 
@@ -49,6 +55,7 @@ async def test_full_pipeline_run_reaches_writer_and_completes_all_agents(monkeyp
     async def _fake_report(**_kwargs):
         return "# Final Report\nfake report"
 
+    monkeypatch.setattr(literature_reviewer, "call_llm", _fake_review)
     monkeypatch.setattr(experiment_designer, "call_llm", _fake_design)
     monkeypatch.setattr(code_generator, "call_llm", _fake_code)
     monkeypatch.setattr(critic, "call_llm", _fake_verdict)

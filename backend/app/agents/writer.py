@@ -13,8 +13,11 @@ logger = logging.getLogger(__name__)
 _SYSTEM_PROMPT = (
     "You are the Writer in a multi-agent research copilot. Compile the pipeline's output "
     "into a polished final research report in markdown, suitable for a reader who wasn't "
-    "involved in producing it. Include the experiment design, a summary of the generated "
-    "code and what it does, and the critic review history. "
+    "involved in producing it. You are given an already-written literature review and gap "
+    "analysis from the Literature Reviewer agent - include them under '## Literature Review' "
+    "and '## Research Gaps' with light editing for flow only; do not regenerate them from "
+    "scratch or discard their citations. Also include the experiment design, a summary of the "
+    "generated code and what it does, and the critic review history. "
     "You are given a numbered literature list like '[1] Title (Authors; Venue, Year) - URL'. "
     "Whenever you state a fact or method that comes from one of these papers, cite it inline "
     "using that same bracketed number, e.g. 'contrastive objectives improve robustness [2].' "
@@ -25,16 +28,21 @@ _SYSTEM_PROMPT = (
 )
 
 
-def _build_prompt(state: ResearchState) -> str:
+def _build_prompt(state: ResearchState, papers_prompt_limit: int) -> str:
+    literature_review = state.get("literature_review") or "(no literature review was produced)"
+    research_gaps = state.get("research_gaps") or "(no gap analysis was produced)"
+    papers_summary = format_papers(state["papers"], limit=papers_prompt_limit)
     return (
         f"Research topic: {state['topic']}\n\n"
-        f"Literature reviewed:\n{format_papers(state['papers'])}\n\n"
+        f"Numbered literature list (for the References section):\n{papers_summary}\n\n"
+        f"Literature Reviewer's synthesis (use for ## Literature Review):\n{literature_review}\n\n"
+        f"Literature Reviewer's gap analysis (use for ## Research Gaps):\n{research_gaps}\n\n"
         f"Experiment design:\n{state['experiment_design']}\n\n"
         f"Generated code:\n```python\n{state['generated_code']}\n```\n\n"
         f"Critic review history:\n{format_critic_history(state['critic_feedback'])}\n\n"
         "Write the final report now, with sections: # <Title>, ## Summary, "
-        "## Literature Review, ## Experiment Design, ## Implementation, ## Critic Review, "
-        "## Conclusion, ## References."
+        "## Literature Review, ## Research Gaps, ## Experiment Design, ## Implementation, "
+        "## Critic Review, ## Conclusion, ## References."
     )
 
 
@@ -44,9 +52,9 @@ async def writer_node(state: ResearchState) -> dict:
     try:
         report = await call_llm(
             base_url=settings.ollama_base_url,
-            model=settings.ollama_model,
+            model=settings.model_for(AgentName.WRITER.value),
             system=_SYSTEM_PROMPT,
-            prompt=_build_prompt(state),
+            prompt=_build_prompt(state, settings.papers_prompt_limit),
             max_tokens=8192,
         )
     except LLMError as exc:

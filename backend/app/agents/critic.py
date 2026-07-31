@@ -54,7 +54,7 @@ async def critic_node(state: ResearchState) -> dict:
     try:
         raw = await call_llm(
             base_url=settings.ollama_base_url,
-            model=settings.ollama_model,
+            model=settings.model_for(AgentName.CRITIC.value),
             system=_SYSTEM_PROMPT,
             prompt=_build_prompt(state["experiment_design"], state["generated_code"]),
             json_mode=True,

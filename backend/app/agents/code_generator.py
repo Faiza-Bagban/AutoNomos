@@ -53,7 +53,7 @@ async def code_generator_node(state: ResearchState) -> dict:
     try:
         raw = await call_llm(
             base_url=settings.ollama_base_url,
-            model=settings.ollama_model,
+            model=settings.model_for(AgentName.CODE_GENERATOR.value),
             system=_SYSTEM_PROMPT,
             prompt=_build_prompt(
                 state["topic"], state["experiment_design"], state["generated_code"], latest_feedback

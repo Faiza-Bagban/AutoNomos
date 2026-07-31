@@ -7,6 +7,7 @@ from typing import Annotated, NotRequired, TypedDict
 
 class AgentName(StrEnum):
     LIT_SCOUT = "lit_scout"
+    LITERATURE_REVIEWER = "literature_reviewer"
     EXPERIMENT_DESIGNER = "experiment_designer"
     CODE_GENERATOR = "code_generator"
     CRITIC = "critic"
@@ -51,6 +52,21 @@ class CriticFeedback(TypedDict):
     comments: str
 
 
+class PaperNote(TypedDict):
+    """Structured per-paper note produced by the Literature Reviewer, grounded in
+    the paper's abstract (and a full-text excerpt when Unpaywall found one and it
+    was actually downloadable - many publisher-hosted PDFs aren't, e.g. ACM's own
+    site returns a Cloudflare challenge instead of the PDF).
+    """
+
+    paper_index: int  # matches the [n] numbering from format_papers, for citation consistency
+    contribution: str
+    method: str
+    dataset_domain: str
+    key_result: str
+    limitation: str
+
+
 def _keep_last(_current: str, new: str) -> str:
     """Reducer for scalar fields that should simply be overwritten by the latest node."""
     return new
@@ -69,6 +85,9 @@ class ResearchState(TypedDict):
     high_impact_only: bool  # if True, Lit Scout drops papers not tagged high_impact
 
     papers: Annotated[list[Paper], operator.add]
+    paper_notes: Annotated[list[PaperNote], operator.add]
+    literature_review: Annotated[str, _keep_last]  # thematically-grouped synthesis, [n] citations
+    research_gaps: Annotated[str, _keep_last]  # cross-paper gap analysis, distinct from literature_review
     experiment_design: Annotated[str, _keep_last]
     generated_code: Annotated[str, _keep_last]
     critic_feedback: Annotated[list[CriticFeedback], operator.add]
@@ -89,6 +108,9 @@ def initial_state(
         topic=topic,
         high_impact_only=high_impact_only,
         papers=[],
+        paper_notes=[],
+        literature_review="",
+        research_gaps="",
         experiment_design="",
         generated_code="",
         critic_feedback=[],

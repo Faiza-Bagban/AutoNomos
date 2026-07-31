@@ -1,9 +1,9 @@
 # AutoNomos Backend
 
-FastAPI + LangGraph orchestrator for the 5-agent research pipeline (Lit Scout →
-Experiment Designer → Code Generator → Critic → Writer).
+FastAPI + LangGraph orchestrator for the 6-agent research pipeline (Lit Scout →
+Literature Reviewer → Experiment Designer → Code Generator → Critic → Writer).
 
-All 5 agents are implemented:
+All 6 agents are implemented:
 
 - **Lit Scout** — arXiv + Semantic Scholar + CrossRef + OpenAlex, queried concurrently,
   plus optionally IEEE Xplore (`app/agents/lit_scout.py`). CrossRef and OpenAlex both
@@ -30,12 +30,41 @@ All 5 agents are implemented:
     Scimago SJR journal quartile - see "Why not real Scimago Q1 filtering?" below.
     `POST /api/research` accepts `"high_impact_only": true` to filter down to just
     these papers.
+- **Literature Reviewer** (`app/agents/literature_reviewer.py`) — reviews the top
+  `PAPERS_PROMPT_LIMIT` papers (same numbering Experiment Designer and Writer use, so
+  `[3]` means the same paper everywhere) and produces three things in one structured
+  LLM call: a **structured note per paper** (contribution, method, dataset/domain, key
+  result, limitation), a **thematically-grouped literature review** (papers grouped by
+  approach, not one bullet per paper, with `[n]` citations), and a distinct **cross-paper
+  gap analysis** - recurring limitations, unaddressed method/domain combinations, small/
+  synthetic-only datasets, contradictory results, recency gaps. For papers with a
+  `full_text_url`, attempts to download and extract the actual PDF text (best-effort -
+  verified live that some publisher-hosted PDFs, e.g. `dl.acm.org`, are Cloudflare-
+  protected and just fall back to abstract-only). Its gap analysis feeds forward into
+  Experiment Designer's prompt, so the proposed method can explicitly target an
+  identified gap instead of just repeating prior work.
+
+  **Honest quality note, from a live side-by-side comparison** (same real papers, same
+  topic): the default `llama3.2:3b` produced structurally correct output but gap
+  analysis that leaned toward restating individual papers' own limitations rather than
+  genuine cross-paper synthesis. Switching to `llama3.1:8b` via `LITERATURE_REVIEWER_MODEL`
+  (2.4x slower - 316s vs 133s in that comparison) produced *somewhat* more synthesized
+  language, but the improvement was incremental, not transformative. This is a
+  genuinely harder task than the other agents' - budget accordingly and don't expect
+  either model size to produce publication-quality gap analysis.
 - **Experiment Designer**, **Code Generator**, **Critic**, **Writer** — driven by a
   local LLM via [Ollama](https://ollama.com) (`app/agents/{experiment_designer,code_generator,critic,writer}.py`),
   sharing the retrying client in `app/core/llm.py`. No API key, no per-token cost,
-  no rate limits — runs entirely on your own machine. The Writer produces proper
-  citations: bracketed in-text references like `[3]` matching Lit Scout's numbered
-  list, plus a `## References` section with full author/title/venue/URL per entry.
+  no rate limits — runs entirely on your own machine. The Writer incorporates the
+  Literature Reviewer's synthesis and gap analysis directly (rather than re-deriving
+  them) and produces proper citations: bracketed in-text references like `[3]`
+  matching Lit Scout's numbered list, plus a `## References` section with full
+  author/title/venue/URL per entry.
+- **Per-agent model overrides**: every LLM-driven agent's model can be set
+  independently (`LITERATURE_REVIEWER_MODEL`, `EXPERIMENT_DESIGNER_MODEL`,
+  `CODE_GENERATOR_MODEL`, `CRITIC_MODEL`, `WRITER_MODEL`), each falling back to
+  `OLLAMA_MODEL` when unset. Literature Reviewer is the one most worth bumping to a
+  bigger model if your hardware allows - see above.
 
 The Critic loop (`app/agents/graph.py`) sends the pipeline back to Code Generator with
 the Critic's feedback until it's approved or `max_critic_iterations` is hit, then forwards
@@ -81,13 +110,17 @@ uvicorn app.main:app --reload --port 8000
 
 - `GET /api/health` — liveness + whether Ollama is actually reachable at `OLLAMA_BASE_URL`
 - `POST /api/research` — body `{"topic": "...", "max_critic_iterations": 3, "high_impact_only": false}`, returns `{"run_id": "..."}` and starts the pipeline in the background
-- `GET /api/research/{run_id}/events` — Server-Sent Events stream of `agent_update` events as each node completes, ending with a `done` event. Each event's `data` includes `agent_statuses` plus that node's actual output (`papers`, `experiment_design`, `generated_code`, `critic_feedback`/`critic_iteration`, or `final_report`) so a frontend can render real content as it arrives, not just status dots.
+- `GET /api/research/{run_id}/events` — Server-Sent Events stream of `agent_update` events as each node completes, ending with a `done` event. Each event's `data` includes `agent_statuses` plus that node's actual output (`papers`, `paper_notes`/`literature_review`/`research_gaps`, `experiment_design`, `generated_code`, `critic_feedback`/`critic_iteration`, or `final_report`) so a frontend can render real content as it arrives, not just status dots.
 
 ## Test
 
 ```bash
 pytest
 ```
+
+101 tests as of this slice (agent logic for all 6 agents, all 6 literature sources,
+the full-text extraction tool, the critic loop's routing, SSE behavior, the vector
+store).
 
 ## Free-tier notes
 
@@ -119,6 +152,12 @@ pytest
   environment, so `app/agents/tools/ieee_xplore_tool.py` follows IEEE's public API
   docs defensively rather than a confirmed real response. If you configure a key and
   it breaks, please report the actual response shape.
+- **Full-text extraction** (`app/agents/tools/fulltext_tool.py`): `pypdf`, a local
+  Python library, no API/cost. Downloads whatever Unpaywall's `full_text_url` points
+  to and extracts text if (and only if) it's actually a PDF - verified live that some
+  publisher-hosted "open access" links (e.g. `dl.acm.org`) return a Cloudflare
+  challenge page instead, so this checks content-type and status defensively and
+  just falls back to abstract-only rather than erroring.
 - **Chroma**: runs embedded/local (`CHROMA_PERSIST_DIR`), no hosted DB cost.
 - **LangGraph checkpoints**: local SQLite file (`CHECKPOINT_DB_PATH`), makes
   runs resumable across restarts with no external dependency.
@@ -143,6 +182,10 @@ pytest
     roughly another 3-9 minutes depending on model. A GPU (this was tested on
     integrated graphics only - Ollama ran 100% CPU) will be substantially faster;
     budget accordingly for live demos.
+  - **Literature Reviewer adds another ~2-5 minutes** on top of the above (timed
+    live: 133s on `llama3.2:3b`, 316s on `llama3.1:8b`, same 8 real papers). It's a
+    genuinely harder task than the others - synthesizing across multiple papers and
+    finding gaps - so it's worth its own line item when budgeting a full run's time.
 
 ## Why not real Scimago Q1 filtering?
 

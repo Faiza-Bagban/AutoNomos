@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 # not just a status dot.
 _CONTENT_FIELDS: dict[str, tuple[str, ...]] = {
     AgentName.LIT_SCOUT.value: ("papers",),
+    AgentName.LITERATURE_REVIEWER.value: ("paper_notes", "literature_review", "research_gaps"),
     AgentName.EXPERIMENT_DESIGNER.value: ("experiment_design",),
     AgentName.CODE_GENERATOR.value: ("generated_code",),
     AgentName.CRITIC.value: ("critic_feedback", "critic_iteration"),
