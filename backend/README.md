@@ -97,11 +97,32 @@ All 6 agents are implemented:
   and guaranteed to compile, at the cost of full per-publisher front-matter
   polish, which is left for you to add on Overleaf if wanted.
 
-  **Not yet wired up**: there's no download endpoint yet (planned as
-  `GET /api/research/{run_id}/export`, a future slice) and no frontend UI for
-  `target_journal` yet either - both `.tex`/`.bib` generation are currently
-  backend-only, exercised via `app/core/latex_export.py`'s functions directly and
-  covered by `tests/test_latex_templates.py` / `tests/test_latex_export.py`.
+- **LaTeX export ZIP** (`app/core/latex_zip.py`, `GET /api/research/{run_id}/export`)
+  — reads the run's state straight from the LangGraph sqlite checkpoint (not the
+  in-memory `_known_runs`/event-bus state, so export still works after a backend
+  restart, and doesn't require the pipeline to have finished - only Lit Scout +
+  Literature Reviewer need to have run). Builds a self-contained `.zip`:
+  `main.tex` (a shell that `\input{}`s each section rather than inlining
+  everything, via `generate_main_tex_shell()`/`generate_section_files()` -
+  distinct from the single-file `generate_main_tex()` above, which is still used
+  directly by tests and available for callers who want one file), `refs.bib`, the
+  selected template's own `.cls`/`.bst` file(s) copied in unmodified so the
+  archive needs nothing pre-installed, and a generated `README.txt` listing
+  what's filled in vs `% TODO:`, the template's license/source, and any per-run
+  caveats - an out-of-range hallucinated citation, or a missing gap analysis -
+  worth checking before you submit. Verified live: started a real run, waited
+  for the Literature Reviewer node via the real SSE stream, then hit `/export`
+  mid-pipeline and got back a valid 72KB zip with correct real content.
+
+  **Not yet wired up**: no frontend UI for `target_journal` or a download button
+  yet (a future slice) - the endpoint itself is complete and tested
+  (`tests/test_latex_zip.py`, plus route tests in `tests/test_routes.py`).
+  **No compile verification beyond a local, skip-if-missing smoke test**: this
+  project's dev environment has no LaTeX toolchain, so "compiles cleanly on
+  Overleaf" is approached via structural checks (every `\input` path present,
+  every `\cite{}` key present in `refs.bib`) plus an opt-in `pdflatex` test that
+  only runs (and only proves anything) on a machine that actually has LaTeX
+  installed - it's skipped, not faked, here.
 
 The Critic loop (`app/agents/graph.py`) sends the pipeline back to Code Generator with
 the Critic's feedback until it's approved or `max_critic_iterations` is hit, then forwards
@@ -148,6 +169,7 @@ uvicorn app.main:app --reload --port 8000
 - `GET /api/health` — liveness + whether Ollama is actually reachable at `OLLAMA_BASE_URL`
 - `POST /api/research` — body `{"topic": "...", "max_critic_iterations": 3, "high_impact_only": false, "target_journal": ""}`, returns `{"run_id": "..."}` and starts the pipeline in the background. `target_journal` is optional free text (e.g. `"IEEE Transactions on Networking"`) used only at LaTeX-export time to pick a template - see the LaTeX template section above.
 - `GET /api/research/{run_id}/events` — Server-Sent Events stream of `agent_update` events as each node completes, ending with a `done` event. Each event's `data` includes `agent_statuses` plus that node's actual output (`papers`, `paper_notes`/`literature_review`/`research_gaps`, `experiment_design`, `generated_code`, `critic_feedback`/`critic_iteration`, or `final_report`) so a frontend can render real content as it arrives, not just status dots.
+- `GET /api/research/{run_id}/export` — self-contained LaTeX `.zip` (`main.tex`, `sections/*.tex`, `refs.bib`, the selected template's `.cls`/`.bst` files, `README.txt`) built from the run's checkpointed state. 404s for an unknown `run_id`; works as soon as Lit Scout + Literature Reviewer have produced output, no need to wait for the full pipeline. See the "LaTeX template selection + generation" and "LaTeX export ZIP" notes above.
 
 ## Test
 
@@ -155,10 +177,12 @@ uvicorn app.main:app --reload --port 8000
 pytest
 ```
 
-117 tests as of this slice (agent logic for all 6 agents, all 6 literature sources,
-the full-text extraction tool, the critic loop's routing, SSE behavior, the vector
-store, LaTeX template selection, and BibTeX/`.tex` generation - including that no
-`\cite{}` in a generated `.tex` ever lacks a matching `.bib` entry).
+129 tests as of this slice (1 skipped unless a local LaTeX toolchain is present -
+agent logic for all 6 agents, all 6 literature sources, the full-text extraction
+tool, the critic loop's routing, SSE behavior, the vector store, LaTeX template
+selection, BibTeX/`.tex` generation, and the export `.zip`'s structure/content -
+including that no `\cite{}` in any generated `.tex` ever lacks a matching `.bib`
+entry, and an opt-in `pdflatex` compile smoke test for the IEEE template).
 
 ## Free-tier notes
 

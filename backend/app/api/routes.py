@@ -1,12 +1,15 @@
 import asyncio
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sse_starlette.sse import EventSourceResponse
 
+from app.agents.graph import compiled_graph
 from app.agents.runner import execute_research_run
 from app.core.config import Settings, get_settings
 from app.core.events import event_bus
+from app.core.latex_templates import select_template
+from app.core.latex_zip import build_export_zip
 from app.core.llm import is_ollama_reachable
 from app.schemas.api import HealthResponse, ResearchRequest, ResearchRunCreated
 
@@ -75,3 +78,30 @@ async def research_events(run_id: str):
         raise HTTPException(status_code=410, detail="Run stream already closed")
 
     return EventSourceResponse(_stream_events(run_id))
+
+
+@router.get("/research/{run_id}/export")
+async def export_research(run_id: str, settings: Settings = Depends(get_settings)) -> Response:
+    """Returns a self-contained LaTeX .zip built from this run's LangGraph
+    checkpoint - independent of `_known_runs`/the SSE event bus, so export still
+    works after a backend restart (checkpoints are a persisted sqlite file;
+    `_known_runs` and the event bus are not). Available as soon as Lit Scout has
+    produced at least an empty papers list (i.e. the run has started); doesn't
+    require the pipeline to have finished, since Introduction/Literature Review/
+    References only depend on Lit Scout + Literature Reviewer's output.
+    """
+    async with compiled_graph(settings.checkpoint_db_path) as graph:
+        snapshot = await graph.aget_state({"configurable": {"thread_id": run_id}})
+
+    state = snapshot.values
+    if not state:
+        raise HTTPException(status_code=404, detail="Unknown run_id")
+
+    template = select_template(state.get("target_journal", ""))
+    zip_bytes = build_export_zip(state, template, settings.papers_prompt_limit)
+
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="autonomos-{run_id}.zip"'},
+    )

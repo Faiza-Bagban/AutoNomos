@@ -121,12 +121,14 @@ to run the pipeline (needs the backend running).
 cd backend && pytest
 ```
 
-101 tests cover agent logic (success/failure/degradation paths for every node, all six
-literature sources including cross-source DOI dedup, full-text enrichment, and the
-high-impact/ACM tagging, the Literature Reviewer's parsing/fallback behavior), the
-critic loop's routing, the SSE event payload and reconnect behavior, and the vector
-store. The frontend doesn't have an automated test suite (out of scope for this
-project) — verify UI changes by running both servers and exercising `/research`.
+129 tests (1 skipped unless a local LaTeX toolchain is present) cover agent logic
+(success/failure/degradation paths for every node, all six literature sources
+including cross-source DOI dedup, full-text enrichment, and the high-impact/ACM
+tagging, the Literature Reviewer's parsing/fallback behavior), the critic loop's
+routing, the SSE event payload and reconnect behavior, the vector store, LaTeX
+template selection/generation, and the export `.zip`'s structure and content. The
+frontend doesn't have an automated test suite (out of scope for this project) —
+verify UI changes by running both servers and exercising `/research`.
 
 ## Zero-cost constraints
 
@@ -205,9 +207,14 @@ gracefully rather than fail when a free tier is hit:
 - **LaTeX export doesn't write your paper for you.** Only Introduction, Literature
   Review, and References are auto-populated; Abstract, Methodology, Results &
   Discussion, and Conclusion are left as `% TODO:` placeholders on purpose - this
-  is a structured drafting aid, not a paper generator. There's also no download
-  endpoint or frontend UI for this yet (planned as later slices); it's exercised
-  today via `backend/app/core/latex_export.py`'s functions and their tests.
+  is a structured drafting aid, not a paper generator. `GET /api/research/{run_id}/export`
+  (Slice 4) returns a real, self-contained `.zip` (bundled template `.cls`/`.bst`
+  files, split section `.tex` files, `refs.bib`, a generated `README.txt`) -
+  live-verified against a real in-progress run - but there's no frontend UI or
+  download button for it yet (planned as a later slice). "Compiles cleanly on
+  Overleaf" is approached via structural checks (every `\input` path present,
+  every `\cite{}` resolvable in `refs.bib`) plus an opt-in `pdflatex` smoke test
+  that's skipped, not faked, in this project's toolchain-less dev environment.
   Two sourcing caveats on the bundled templates, both documented in
   `backend/app/resources/latex_templates/PROVENANCE.md`: the originally-planned
   "svjour3" template doesn't exist on CTAN under that name (its real equivalent has
@@ -253,3 +260,11 @@ working demo before moving on:
     `\cite{refn}`, while Abstract/Methodology/Results/Conclusion stay `% TODO:`
     placeholders by design (see "Known limitations"). Backend-only for now — the
     download endpoint and frontend UI are future slices.
+13. `feat/lit-review-journal-export` (Slice 4) — `GET /api/research/{run_id}/export`:
+    a self-contained `.zip` (split `sections/*.tex` files pulled into `main.tex`
+    via `\input`, `refs.bib`, the selected template's own `.cls`/`.bst` files, a
+    generated `README.txt` noting what's filled in vs TODO plus any per-run
+    caveats) built straight from the run's LangGraph checkpoint - works even
+    mid-pipeline or after a backend restart. Live-verified: started a real run,
+    waited for the Literature Reviewer via SSE, then downloaded a real, correctly
+    structured zip. Frontend UI (download button) is still Slice 5.

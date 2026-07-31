@@ -128,29 +128,34 @@ def generate_bibliography(papers: list[Paper], limit: int) -> str:
     return "\n\n".join(entries) + "\n" if entries else ""
 
 
-def generate_main_tex(state: ResearchState, template: TemplateInfo, papers_prompt_limit: int) -> str:
-    """Builds the full main.tex body. `papers_prompt_limit` must match the limit
-    used by generate_bibliography for the same run, so [n] citations line up with
-    ref{n} bibliography keys.
-    """
-    valid_indices = set(range(1, min(len(state["papers"]), papers_prompt_limit) + 1))
+_METHODOLOGY_TODO = "% TODO: write this section.\n"
+_RESULTS_DISCUSSION_TODO = "% TODO: write this section.\n"
+_CONCLUSION_TODO = "% TODO: write this section.\n"
 
+# Section name -> (zip filename, title). Shared by generate_main_tex (inline) and
+# generate_section_files/generate_main_tex_shell (split-file, for the Slice 4 zip
+# bundle) so both stay in sync with the same section list and ordering.
+_SECTIONS = (
+    ("introduction", "sections/introduction.tex", "Introduction"),
+    ("literature_review", "sections/literature_review.tex", "Literature Review"),
+    ("methodology", "sections/methodology.tex", "Methodology"),
+    ("results_discussion", "sections/results_discussion.tex", "Results and Discussion"),
+    ("conclusion", "sections/conclusion.tex", "Conclusion"),
+)
+
+
+def _valid_citation_indices(state: ResearchState, papers_prompt_limit: int) -> set[int]:
+    return set(range(1, min(len(state["papers"]), papers_prompt_limit) + 1))
+
+
+def _render_sections(state: ResearchState, valid_indices: set[int]) -> dict[str, str]:
+    """Renders each section's body (no `\\section{}` wrapper - that's added by
+    whichever caller assembles the final document, inline or via `\\input`).
+    """
     topic = _escape_latex(state["topic"])
     target_journal = _escape_latex(state.get("target_journal") or "")
     literature_review = _prepare_prose(state.get("literature_review", ""), valid_indices)
     research_gaps = _prepare_prose(state.get("research_gaps", ""), valid_indices)
-
-    class_line = (
-        f"\\documentclass[{template.documentclass_options}]{{{template.documentclass}}}"
-        if template.documentclass_options
-        else f"\\documentclass{{{template.documentclass}}}"
-    )
-
-    fallback_note = (
-        "% NOTE: no bundled template matched your target journal/venue, so this uses\n"
-        "% a generic, unstyled article class. Pass a recognized publisher/venue name\n"
-        "% (e.g. containing \"IEEE\", \"Springer\", \"Elsevier\") for a styled template.\n"
-    ) if template.is_fallback else ""
 
     intro_body = f"This paper investigates {topic}."
     if target_journal:
@@ -162,7 +167,47 @@ def generate_main_tex(state: ResearchState, template: TemplateInfo, papers_promp
 
     lit_review_body = literature_review or "% TODO: no literature review was available to populate this section."
 
-    return f"""{fallback_note}{class_line}
+    return {
+        "introduction": intro_body,
+        "literature_review": lit_review_body,
+        "methodology": _METHODOLOGY_TODO.strip(),
+        "results_discussion": _RESULTS_DISCUSSION_TODO.strip(),
+        "conclusion": _CONCLUSION_TODO.strip(),
+    }
+
+
+def _class_line(template: TemplateInfo) -> str:
+    if template.documentclass_options:
+        return f"\\documentclass[{template.documentclass_options}]{{{template.documentclass}}}"
+    return f"\\documentclass{{{template.documentclass}}}"
+
+
+def _fallback_note(template: TemplateInfo) -> str:
+    if not template.is_fallback:
+        return ""
+    return (
+        "% NOTE: no bundled template matched your target journal/venue, so this uses\n"
+        "% a generic, unstyled article class. Pass a recognized publisher/venue name\n"
+        "% (e.g. containing \"IEEE\", \"Springer\", \"Elsevier\") for a styled template.\n"
+    )
+
+
+def generate_main_tex(state: ResearchState, template: TemplateInfo, papers_prompt_limit: int) -> str:
+    """Builds a single, self-contained main.tex body with all section content
+    inline. `papers_prompt_limit` must match the limit used by
+    generate_bibliography for the same run, so [n] citations line up with ref{n}
+    bibliography keys.
+
+    For the split-file zip bundle (main.tex + sections/*.tex, used by the
+    GET /api/research/{run_id}/export endpoint), see generate_main_tex_shell and
+    generate_section_files instead - they render the same content, just split
+    across files with \\input instead of inline.
+    """
+    valid_indices = _valid_citation_indices(state, papers_prompt_limit)
+    topic = _escape_latex(state["topic"])
+    sections = _render_sections(state, valid_indices)
+
+    return f"""{_fallback_note(template)}{_class_line(template)}
 \\usepackage[utf8]{{inputenc}}
 \\usepackage{{cite}}
 
@@ -177,19 +222,62 @@ def generate_main_tex(state: ResearchState, template: TemplateInfo, papers_promp
 \\end{{abstract}}
 
 \\section{{Introduction}}
-{intro_body}
+{sections["introduction"]}
 
 \\section{{Literature Review}}
-{lit_review_body}
+{sections["literature_review"]}
 
 \\section{{Methodology}}
-% TODO: write this section.
+{sections["methodology"]}
 
 \\section{{Results and Discussion}}
-% TODO: write this section.
+{sections["results_discussion"]}
 
 \\section{{Conclusion}}
-% TODO: write this section.
+{sections["conclusion"]}
+
+\\bibliographystyle{{{template.bibliography_style}}}
+\\bibliography{{refs}}
+
+\\end{{document}}
+"""
+
+
+def generate_section_files(state: ResearchState, papers_prompt_limit: int) -> dict[str, str]:
+    """Renders each section's body as its own file, keyed by the path it should
+    occupy inside the zip bundle (e.g. "sections/introduction.tex"). Pairs with
+    generate_main_tex_shell, which \\input{}s each of these paths.
+    """
+    valid_indices = _valid_citation_indices(state, papers_prompt_limit)
+    bodies = _render_sections(state, valid_indices)
+    return {path: bodies[name] + "\n" for name, path, _title in _SECTIONS}
+
+
+def generate_main_tex_shell(state: ResearchState, template: TemplateInfo) -> str:
+    """Builds main.tex for the split-file zip bundle: same front matter as
+    generate_main_tex, but each section's body lives in its own file (see
+    generate_section_files) and is pulled in via \\input instead of inlined.
+    """
+    topic = _escape_latex(state["topic"])
+    input_lines = "\n\n".join(
+        f"\\section{{{title}}}\n\\input{{{path}}}" for _name, path, title in _SECTIONS
+    )
+
+    return f"""{_fallback_note(template)}{_class_line(template)}
+\\usepackage[utf8]{{inputenc}}
+\\usepackage{{cite}}
+
+\\title{{{topic}}}
+\\author{{% TODO: add author(s)}}
+
+\\begin{{document}}
+\\maketitle
+
+\\begin{{abstract}}
+% TODO: write the abstract.
+\\end{{abstract}}
+
+{input_lines}
 
 \\bibliographystyle{{{template.bibliography_style}}}
 \\bibliography{{refs}}

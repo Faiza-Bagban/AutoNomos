@@ -26,6 +26,8 @@ class TemplateInfo(NamedTuple):
     bundled_files: tuple[str, ...]  # filenames under _TEMPLATES_ROOT / key
     bibliography_style: str
     is_fallback: bool = False
+    license: str = ""  # "" for templates needing no bundled/attributed file (generic)
+    source_url: str = ""
 
 
 TEMPLATES: dict[str, TemplateInfo] = {
@@ -36,6 +38,8 @@ TEMPLATES: dict[str, TemplateInfo] = {
         documentclass_options="conference",
         bundled_files=("IEEEtran.cls",),
         bibliography_style="IEEEtran",
+        license="LPPL 1.3",
+        source_url="https://mirrors.ctan.org/macros/latex/contrib/IEEEtran/IEEEtran.cls",
     ),
     "springer": TemplateInfo(
         key="springer",
@@ -44,6 +48,8 @@ TEMPLATES: dict[str, TemplateInfo] = {
         documentclass_options="",
         bundled_files=("llncs.cls", "splncs04.bst"),
         bibliography_style="splncs04",
+        license="CC BY 4.0",
+        source_url="https://mirrors.ctan.org/macros/latex/contrib/llncs.zip",
     ),
     "elsevier": TemplateInfo(
         key="elsevier",
@@ -52,6 +58,8 @@ TEMPLATES: dict[str, TemplateInfo] = {
         documentclass_options="preprint,12pt",
         bundled_files=("elsarticle.cls",),
         bibliography_style="elsarticle-num",
+        license="LPPL 1.3",
+        source_url="https://mirrors.ctan.org/macros/latex/contrib/elsarticle.zip",
     ),
     "generic": TemplateInfo(
         key="generic",

@@ -1,13 +1,18 @@
 import asyncio
+import zipfile
+from io import BytesIO
 
 import httpx
 import pytest
 from httpx import ASGITransport
 
+from app.agents.graph import compiled_graph
 from app.api import routes
+from app.core.config import Settings, get_settings
 from app.core.events import event_bus
 from app.main import app
 from app.schemas.api import AgentEvent
+from app.schemas.state import initial_state
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +27,18 @@ async def client():
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+@pytest.fixture
+def export_settings(tmp_path):
+    """A Settings pointing at a scratch checkpoint db, wired in as the app's
+    get_settings dependency for the duration of the test - so export_research's
+    graph.aget_state() reads from the same file a test seeds via aupdate_state().
+    """
+    settings = Settings(checkpoint_db_path=str(tmp_path / "checkpoints.sqlite"))
+    app.dependency_overrides[get_settings] = lambda: settings
+    yield settings
+    app.dependency_overrides.pop(get_settings, None)
 
 
 async def test_start_research_returns_run_id(monkeypatch, client):
@@ -81,3 +98,33 @@ async def test_generator_preserves_run_when_client_disconnects_before_done():
 
     assert event_bus.get_queue(run_id) is not None
     assert run_id in routes._known_runs
+
+
+async def test_export_404s_for_unknown_run(client, export_settings):
+    response = await client.get("/api/research/does-not-exist/export")
+    assert response.status_code == 404
+
+
+async def test_export_returns_valid_zip_for_seeded_run(client, export_settings):
+    """Doesn't run the real agents (slow, needs Ollama/network) - seeds the same
+    LangGraph checkpoint db the export endpoint reads from directly, exactly like
+    a real run's state would look after Lit Scout + Literature Reviewer complete.
+    """
+    run_id = "run-export-me"
+    state = initial_state(run_id, "graph neural networks", target_journal="IEEE Transactions")
+    state["papers"] = []
+    state["literature_review"] = "A synthesis with no citations yet."
+
+    async with compiled_graph(export_settings.checkpoint_db_path) as graph:
+        await graph.aupdate_state({"configurable": {"thread_id": run_id}}, state)
+
+    response = await client.get(f"/api/research/{run_id}/export")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    assert f'"autonomos-{run_id}.zip"' in response.headers["content-disposition"]
+
+    with zipfile.ZipFile(BytesIO(response.content)) as zf:
+        names = set(zf.namelist())
+    assert "main.tex" in names
+    assert "IEEEtran.cls" in names  # "IEEE Transactions" should select the IEEE template
