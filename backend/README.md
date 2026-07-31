@@ -65,6 +65,43 @@ All 6 agents are implemented:
   `CODE_GENERATOR_MODEL`, `CRITIC_MODEL`, `WRITER_MODEL`), each falling back to
   `OLLAMA_MODEL` when unset. Literature Reviewer is the one most worth bumping to a
   bigger model if your hardware allows - see above.
+- **LaTeX template selection + generation** (`app/core/latex_templates.py`,
+  `app/core/latex_export.py`) — `POST /api/research` accepts an optional free-text
+  `target_journal` (e.g. `"IEEE Transactions on Networking"`, `"Neurocomputing"`).
+  `select_template()` pattern-matches it (case-insensitively) against a small,
+  curated set of publisher/journal-name fragments and picks one of three real,
+  legally-redistributable CTAN templates - IEEE (`IEEEtran`), Springer (`llncs`,
+  the LNCS package), or Elsevier (`elsarticle`) - falling back to a generic,
+  unstyled `article` class for anything unrecognized rather than guessing wrong.
+  See `app/resources/latex_templates/PROVENANCE.md` for exact source URLs,
+  versions, and licenses (LPPL 1.3 for IEEEtran/elsarticle, CC BY 4.0 for llncs),
+  plus two honestly-documented caveats: the originally-planned "svjour3" template
+  doesn't exist on CTAN under that name and its real equivalent has undocumented
+  licensing, so llncs is used instead; and `elsarticle.cls` was manually extracted
+  from its docstrip `.dtx`/`.ins` source (no local LaTeX toolchain to run the
+  official extraction) and so wasn't compile-tested end-to-end, unlike the other
+  two templates which are used unmodified as downloaded.
+
+  `generate_main_tex()` populates **Introduction**, **Literature Review**, and
+  **References** from the Literature Reviewer's real output, converting the same
+  `[n]` in-text citations every other agent uses into `\cite{refn}` (a citation
+  number the model hallucinates outside the reviewed paper range is left as plain
+  bracketed text rather than emitted as a dangling `\cite{}` that wouldn't
+  resolve). **Abstract, Methodology, Results & Discussion, and Conclusion are
+  deliberately left as `% TODO:` placeholders** - this project generates a
+  structured starting draft, not a finished paper; those sections require actual
+  research results only you have. `generate_bibliography()` produces a matching
+  `refs.bib` with `ref1`, `ref2`, ... keys. All four templates currently share one
+  plain `\title`/`\author`/`\maketitle` front matter rather than each template's
+  own specialized macros (e.g. elsarticle's `frontmatter` environment) - simpler,
+  and guaranteed to compile, at the cost of full per-publisher front-matter
+  polish, which is left for you to add on Overleaf if wanted.
+
+  **Not yet wired up**: there's no download endpoint yet (planned as
+  `GET /api/research/{run_id}/export`, a future slice) and no frontend UI for
+  `target_journal` yet either - both `.tex`/`.bib` generation are currently
+  backend-only, exercised via `app/core/latex_export.py`'s functions directly and
+  covered by `tests/test_latex_templates.py` / `tests/test_latex_export.py`.
 
 The Critic loop (`app/agents/graph.py`) sends the pipeline back to Code Generator with
 the Critic's feedback until it's approved or `max_critic_iterations` is hit, then forwards
@@ -109,7 +146,7 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 - `GET /api/health` — liveness + whether Ollama is actually reachable at `OLLAMA_BASE_URL`
-- `POST /api/research` — body `{"topic": "...", "max_critic_iterations": 3, "high_impact_only": false}`, returns `{"run_id": "..."}` and starts the pipeline in the background
+- `POST /api/research` — body `{"topic": "...", "max_critic_iterations": 3, "high_impact_only": false, "target_journal": ""}`, returns `{"run_id": "..."}` and starts the pipeline in the background. `target_journal` is optional free text (e.g. `"IEEE Transactions on Networking"`) used only at LaTeX-export time to pick a template - see the LaTeX template section above.
 - `GET /api/research/{run_id}/events` — Server-Sent Events stream of `agent_update` events as each node completes, ending with a `done` event. Each event's `data` includes `agent_statuses` plus that node's actual output (`papers`, `paper_notes`/`literature_review`/`research_gaps`, `experiment_design`, `generated_code`, `critic_feedback`/`critic_iteration`, or `final_report`) so a frontend can render real content as it arrives, not just status dots.
 
 ## Test
@@ -118,9 +155,10 @@ uvicorn app.main:app --reload --port 8000
 pytest
 ```
 
-101 tests as of this slice (agent logic for all 6 agents, all 6 literature sources,
+117 tests as of this slice (agent logic for all 6 agents, all 6 literature sources,
 the full-text extraction tool, the critic loop's routing, SSE behavior, the vector
-store).
+store, LaTeX template selection, and BibTeX/`.tex` generation - including that no
+`\cite{}` in a generated `.tex` ever lacks a matching `.bib` entry).
 
 ## Free-tier notes
 
@@ -159,6 +197,10 @@ store).
   challenge page instead, so this checks content-type and status defensively and
   just falls back to abstract-only rather than erroring.
 - **Chroma**: runs embedded/local (`CHROMA_PERSIST_DIR`), no hosted DB cost.
+- **LaTeX templates**: three real CTAN packages (IEEEtran, llncs, elsarticle) are
+  bundled directly in the repo (`app/resources/latex_templates/`) - no download,
+  no API, no key. `bibtexparser` (test-only, validates generated `.bib` files) is
+  a local pure-Python library, zero cost.
 - **LangGraph checkpoints**: local SQLite file (`CHECKPOINT_DB_PATH`), makes
   runs resumable across restarts with no external dependency.
 - **Event bus** (`app/core/events.py`) is an in-process `asyncio.Queue` per

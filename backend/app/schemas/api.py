@@ -9,6 +9,11 @@ class ResearchRequest(BaseModel):
     # If True, Lit Scout drops any paper not tagged high_impact (top quartile by
     # citation count within this run's own results - see Paper.high_impact).
     high_impact_only: bool = False
+    # Free-text target journal/venue, e.g. "IEEE Transactions on Networking" or
+    # "Neurocomputing". Used only at LaTeX export time (GET /api/research/{id}/export)
+    # to pick a template - see app/core/latex_templates.py. Optional; an empty/
+    # unrecognized value falls back to a generic unstyled template.
+    target_journal: str = ""
 
 
 class ResearchRunCreated(BaseModel):

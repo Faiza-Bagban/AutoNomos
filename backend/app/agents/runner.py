@@ -30,8 +30,9 @@ async def execute_research_run(
     max_critic_iterations: int,
     settings: Settings,
     high_impact_only: bool = False,
+    target_journal: str = "",
 ) -> None:
-    state = initial_state(run_id, topic, max_critic_iterations, high_impact_only)
+    state = initial_state(run_id, topic, max_critic_iterations, high_impact_only, target_journal)
     config = {"configurable": {"thread_id": run_id}}
 
     try:

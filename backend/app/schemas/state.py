@@ -83,6 +83,7 @@ class ResearchState(TypedDict):
     run_id: str
     topic: str
     high_impact_only: bool  # if True, Lit Scout drops papers not tagged high_impact
+    target_journal: str  # free text; used only at LaTeX export time to pick a template
 
     papers: Annotated[list[Paper], operator.add]
     paper_notes: Annotated[list[PaperNote], operator.add]
@@ -101,12 +102,17 @@ class ResearchState(TypedDict):
 
 
 def initial_state(
-    run_id: str, topic: str, max_critic_iterations: int = 3, high_impact_only: bool = False
+    run_id: str,
+    topic: str,
+    max_critic_iterations: int = 3,
+    high_impact_only: bool = False,
+    target_journal: str = "",
 ) -> ResearchState:
     return ResearchState(
         run_id=run_id,
         topic=topic,
         high_impact_only=high_impact_only,
+        target_journal=target_journal,
         papers=[],
         paper_notes=[],
         literature_review="",

@@ -31,7 +31,12 @@ async def start_research(
 
     asyncio.create_task(
         execute_research_run(
-            run_id, payload.topic, payload.max_critic_iterations, settings, payload.high_impact_only
+            run_id,
+            payload.topic,
+            payload.max_critic_iterations,
+            settings,
+            payload.high_impact_only,
+            payload.target_journal,
         )
     )
 

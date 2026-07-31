@@ -202,6 +202,20 @@ gracefully rather than fail when a free tier is hit:
 - **No automated frontend tests.** UI correctness here was verified by hand (typecheck,
   lint, production build, and live browser runs via Playwright against the real
   backend) rather than an automated suite.
+- **LaTeX export doesn't write your paper for you.** Only Introduction, Literature
+  Review, and References are auto-populated; Abstract, Methodology, Results &
+  Discussion, and Conclusion are left as `% TODO:` placeholders on purpose - this
+  is a structured drafting aid, not a paper generator. There's also no download
+  endpoint or frontend UI for this yet (planned as later slices); it's exercised
+  today via `backend/app/core/latex_export.py`'s functions and their tests.
+  Two sourcing caveats on the bundled templates, both documented in
+  `backend/app/resources/latex_templates/PROVENANCE.md`: the originally-planned
+  "svjour3" template doesn't exist on CTAN under that name (its real equivalent has
+  undocumented licensing), so Springer's own official `llncs` package is used
+  instead; and `elsarticle.cls` was manually extracted from its docstrip source
+  (no local LaTeX toolchain to run the official extraction), so - unlike the other
+  two templates, used unmodified as downloaded - it wasn't compile-tested
+  end-to-end.
 
 ## Roadmap (build order)
 
@@ -230,3 +244,12 @@ working demo before moving on:
     full-text PDF extraction (`pypdf`) for papers Unpaywall found, and per-agent
     model overrides so this one step can use a bigger model than the rest of the
     pipeline without changing everything else
+12. `feat/lit-review-journal-export` (Slice 3) — journal-ready LaTeX generation: an
+    optional `target_journal` field picks one of three real, bundled CTAN templates
+    (IEEE `IEEEtran`, Springer `llncs`, Elsevier `elsarticle`, sourced and licensed
+    per `backend/app/resources/latex_templates/PROVENANCE.md`) or falls back to a
+    generic template; Introduction/Literature Review/References are populated from
+    the Literature Reviewer's real output with `[n]` citations converted to
+    `\cite{refn}`, while Abstract/Methodology/Results/Conclusion stay `% TODO:`
+    placeholders by design (see "Known limitations"). Backend-only for now — the
+    download endpoint and frontend UI are future slices.
