@@ -53,6 +53,8 @@ async def test_success_maps_results_to_papers(monkeypatch):
                 "url": "https://semanticscholar.org/paper/abc",
                 "year": 2023,
                 "venue": "NeurIPS",
+                "citationCount": 88,
+                "externalIds": {"DOI": "10.1000/example"},
             }
         ]
     }
@@ -67,6 +69,8 @@ async def test_success_maps_results_to_papers(monkeypatch):
     assert papers[0]["source"] == "semantic_scholar"
     assert papers[0]["published"] == "2023"
     assert papers[0]["venue"] == "NeurIPS"
+    assert papers[0]["citation_count"] == 88
+    assert papers[0]["doi"] == "10.1000/example"
 
 
 async def test_retries_once_after_429_then_succeeds(monkeypatch):

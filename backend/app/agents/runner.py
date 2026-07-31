@@ -23,8 +23,14 @@ _CONTENT_FIELDS: dict[str, tuple[str, ...]] = {
 }
 
 
-async def execute_research_run(run_id: str, topic: str, max_critic_iterations: int, settings: Settings) -> None:
-    state = initial_state(run_id, topic, max_critic_iterations)
+async def execute_research_run(
+    run_id: str,
+    topic: str,
+    max_critic_iterations: int,
+    settings: Settings,
+    high_impact_only: bool = False,
+) -> None:
+    state = initial_state(run_id, topic, max_critic_iterations, high_impact_only)
     config = {"configurable": {"thread_id": run_id}}
 
     try:

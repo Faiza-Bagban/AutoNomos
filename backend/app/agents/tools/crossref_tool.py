@@ -16,7 +16,9 @@ from app.agents.tools.exceptions import CrossrefError
 from app.schemas.state import Paper
 
 _USER_AGENT = "AutoNomos/1.0 (https://github.com/Faiza-Bagban/AutoNomos)"
-_SELECT_FIELDS = "title,author,abstract,DOI,URL,published,container-title,publisher"
+_SELECT_FIELDS = (
+    "title,author,abstract,DOI,URL,published,container-title,publisher,is-referenced-by-count"
+)
 _TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -82,6 +84,8 @@ async def search_crossref(query: str, max_results: int, base_url: str) -> list[P
                     source="crossref",
                     published=_published_from(item),
                     venue=venue,
+                    doi=item.get("DOI") or "",
+                    citation_count=item.get("is-referenced-by-count") or 0,
                 )
             )
         return papers

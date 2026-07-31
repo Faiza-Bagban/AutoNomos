@@ -13,7 +13,7 @@ from app.schemas.state import Paper
 
 logger = logging.getLogger(__name__)
 
-_FIELDS = "title,abstract,authors,url,year,venue"
+_FIELDS = "title,abstract,authors,url,year,venue,citationCount,externalIds"
 _MAX_ATTEMPTS = 2
 _DEFAULT_RETRY_AFTER_SECONDS = 2.0
 _MAX_RETRY_AFTER_SECONDS = 5.0
@@ -70,6 +70,8 @@ async def search_semantic_scholar(
                 source="semantic_scholar",
                 published=str(item.get("year") or ""),
                 venue=item.get("venue") or "",
+                doi=(item.get("externalIds") or {}).get("DOI") or "",
+                citation_count=item.get("citationCount") or 0,
             )
             for item in (payload.get("data") or [])
         ]

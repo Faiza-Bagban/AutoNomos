@@ -30,7 +30,9 @@ async def start_research(
     event_bus.register(run_id)
 
     asyncio.create_task(
-        execute_research_run(run_id, payload.topic, payload.max_critic_iterations, settings)
+        execute_research_run(
+            run_id, payload.topic, payload.max_critic_iterations, settings, payload.high_impact_only
+        )
     )
 
     return ResearchRunCreated(run_id=run_id)

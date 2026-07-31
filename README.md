@@ -2,8 +2,9 @@
 
 A multi-agent research copilot. Give it a topic; five specialized agents —
 **Lit Scout**, **Experiment Designer**, **Code Generator**, **Critic**, and **Writer** —
-collaborate in real time to search the literature (arXiv, Semantic Scholar, and
-CrossRef — covering IEEE/ACM-published work too), design an experiment, write code,
+collaborate in real time to search the literature (arXiv, Semantic Scholar, CrossRef,
+and OpenAlex — covering IEEE/ACM-published work too, plus optional IEEE Xplore),
+check open-access full-text availability, design an experiment, write code,
 self-review it, and compile a final report with proper numbered citations, streamed
 live to the browser as it happens.
 
@@ -34,6 +35,8 @@ graph TD
     ArXiv[("arXiv API")]
     S2[("Semantic Scholar API")]
     CrossRef[("CrossRef API<br/>DOI metadata incl. IEEE/ACM")]
+    OpenAlex[("OpenAlex API<br/>citations, OA status, concepts")]
+    Unpaywall[("Unpaywall API<br/>full-text availability")]
     Chroma[("Chroma — local vector store")]
     SQLite[("SQLite — LangGraph checkpoints")]
 
@@ -48,6 +51,8 @@ graph TD
     LitScout --> ArXiv
     LitScout --> S2
     LitScout --> CrossRef
+    LitScout --> OpenAlex
+    LitScout -->|"per-paper enrichment,<br/>opt-in"| Unpaywall
     LitScout --> Chroma
     ExpDesigner --> Ollama
     CodeGen --> Ollama
@@ -113,8 +118,9 @@ to run the pipeline (needs the backend running).
 cd backend && pytest
 ```
 
-58 tests cover agent logic (success/failure/degradation paths for every node, all
-three literature sources), the critic loop's routing, the SSE event payload and
+86 tests cover agent logic (success/failure/degradation paths for every node, all six
+literature sources including cross-source DOI dedup, full-text enrichment, and the
+high-impact/ACM tagging), the critic loop's routing, the SSE event payload and
 reconnect behavior, and the vector store. The frontend doesn't have an automated
 test suite (out of scope for this project) — verify UI changes by running both
 servers and exercising `/research`.
@@ -129,15 +135,23 @@ gracefully rather than fail when a free tier is hit:
   hit that limit repeatedly during development; Lit Scout's 429 retry/backoff and
   graceful degradation to arXiv-only results were exercised for real, not just in
   theory). Set `SEMANTIC_SCHOLAR_API_KEY` to raise it — still free.
-- **CrossRef API** — free, unauthenticated, no signup, indexes DOI metadata across
-  nearly all publishers (including IEEE and ACM). This is the answer to "search IEEE
-  Xplore and ACM": IEEE's own API needs a personally-registered free key, and ACM has
-  no public API at all (scraping it would violate their terms of service) — CrossRef
-  legitimately covers similar ground with zero setup. Verified live: a query on
-  "software defined networking" returned real IEEE conference papers (IFIP Networking,
-  IEEE Cloud Computing, etc.) with correct DOIs, after arXiv and Semantic Scholar both
-  happened to be rate-limited in that same run — the pipeline still completed using
-  CrossRef's results alone.
+- **CrossRef + OpenAlex APIs** — free, unauthenticated, no signup, both index DOI
+  metadata across nearly all publishers (including IEEE and ACM). This is the answer
+  to "search IEEE Xplore and ACM": IEEE's own API needs a personally-registered free
+  key, and ACM has no public API at all (scraping it would violate their terms of
+  service) — CrossRef/OpenAlex legitimately cover similar ground with zero setup.
+  Verified live repeatedly: real IEEE conference papers (IFIP Networking, IEEE Cloud
+  Computing, etc.) and real ACM-published papers (correctly tagged when no free full
+  text exists, correctly *not* tagged when they're genuinely open access) turned up
+  with correct DOIs across multiple test runs, including one where arXiv and Semantic
+  Scholar both happened to be rate-limited simultaneously and the pipeline still
+  completed using CrossRef/OpenAlex results alone.
+- **Unpaywall API** — free, opt-in (`UNPAYWALL_EMAIL`), finds legal open-access
+  full-text copies by DOI. Genuinely requires a real email, unlike every other free
+  API here (confirmed live: rejects `@example.com` with a 422).
+- **IEEE Xplore API** — optional, off unless you register your own free key. Not
+  live-verified (no key was available in this environment) — implemented defensively
+  against IEEE's public docs; see `backend/README.md` for details.
 - **Chroma** — runs embedded/local with its own bundled embedding model; no hosted
   vector DB, no API key.
 - **LangGraph checkpoints** — local SQLite file; no external dependency.
@@ -150,6 +164,16 @@ gracefully rather than fail when a free tier is hit:
 
 ## Known limitations
 
+- **`high_impact` is not a Scimago SJR journal quartile.** The original plan was to
+  filter by Scimago's journal-quartile ranking; their CSV export turned out to be
+  behind a genuine Cloudflare JS challenge (verified live, even with browser headers)
+  with no legitimate automated access. `high_impact` is a locally-computed substitute
+  instead — top quartile by citation count *within each run's own results*, not a
+  journal's long-term prestige ranking. See `backend/README.md#why-not-real-scimago-q1-filtering`
+  for the full rationale.
+- **IEEE Xplore's client is unverified.** No registered key was available in this
+  environment to test it against a real response; it's implemented defensively
+  against IEEE's public API docs and off by default.
 - **Vector store isn't retrieval-augmented yet.** Lit Scout persists every paper it
   finds into Chroma (`backend/app/core/vector_store.py`), but no agent queries it back
   — it's a real, working persistence layer, not yet used for cross-run retrieval or
@@ -184,3 +208,7 @@ working demo before moving on:
 9. `feature/faster-model-citations-crossref` — faster default model, proper numbered
    citations in the final report, CrossRef as a third literature source (covering
    IEEE/ACM-published work without needing a registered key or scraping)
+10. `feat/lit-review-journal-export` (Slice 1) — OpenAlex + optional IEEE Xplore as
+    two more literature sources, Unpaywall full-text enrichment, DOI-based cross-
+    source dedup, ACM full-text tagging, and a locally-computed `high_impact` signal
+    (see "Known limitations" for why this isn't Scimago SJR quartile filtering)

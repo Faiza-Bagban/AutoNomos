@@ -25,11 +25,24 @@ class Paper(TypedDict):
     authors: list[str]
     abstract: str
     url: str
-    source: str  # "arxiv" | "semantic_scholar" | "crossref"
+    source: str  # "arxiv" | "semantic_scholar" | "crossref" | "openalex" | "ieee_xplore"
     published: str  # ISO date string, may be empty if unknown
-    venue: NotRequired[str]  # journal/conference name, e.g. "IEEE Transactions on ..." - not
-    # every source provides one, so callers should use paper.get("venue", "") rather than
-    # paper["venue"]
+
+    # All fields below are NotRequired: not every source provides them, so callers
+    # should use paper.get("field", default) rather than paper["field"].
+    venue: NotRequired[str]  # journal/conference name, e.g. "IEEE Transactions on ..."
+    doi: NotRequired[str]  # bare DOI (no "https://doi.org/" prefix), used for cross-source
+    # dedup, Unpaywall lookups, and BibTeX key generation
+    citation_count: NotRequired[int]
+    oa_status: NotRequired[str]  # "gold" | "green" | "hybrid" | "bronze" | "diamond" | "closed"
+    concepts: NotRequired[list[str]]  # OpenAlex topic/concept tags, e.g. ["Anomaly detection"]
+    high_impact: NotRequired[bool]  # top quartile by citation_count *within this run's own
+    # results* - a locally-computed proxy, NOT a Scimago SJR journal quartile. Scimago's CSV
+    # export is behind a Cloudflare JS challenge with no legitimate automated access, so this
+    # substitutes a citation-based signal instead of silently dropping the feature or scraping
+    # around the site's protection. See backend/README.md for the full rationale.
+    full_text_url: NotRequired[str]  # direct link to a legally-available full-text PDF, if any
+    full_text_status: NotRequired[str]  # "available" | "unavailable" | "source_limited:no_full_text_access"
 
 
 class CriticFeedback(TypedDict):
@@ -53,6 +66,7 @@ class ResearchState(TypedDict):
 
     run_id: str
     topic: str
+    high_impact_only: bool  # if True, Lit Scout drops papers not tagged high_impact
 
     papers: Annotated[list[Paper], operator.add]
     experiment_design: Annotated[str, _keep_last]
@@ -67,10 +81,13 @@ class ResearchState(TypedDict):
     errors: Annotated[list[str], operator.add]
 
 
-def initial_state(run_id: str, topic: str, max_critic_iterations: int = 3) -> ResearchState:
+def initial_state(
+    run_id: str, topic: str, max_critic_iterations: int = 3, high_impact_only: bool = False
+) -> ResearchState:
     return ResearchState(
         run_id=run_id,
         topic=topic,
+        high_impact_only=high_impact_only,
         papers=[],
         experiment_design="",
         generated_code="",

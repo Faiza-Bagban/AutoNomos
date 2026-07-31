@@ -55,6 +55,7 @@ async def test_success_maps_results_to_papers(monkeypatch):
                     "published": {"date-parts": [[2024, 3]]},
                     "container-title": ["IEEE Transactions on Example"],
                     "publisher": "IEEE",
+                    "is-referenced-by-count": 42,
                 }
             ]
         }
@@ -74,6 +75,8 @@ async def test_success_maps_results_to_papers(monkeypatch):
     assert paper["source"] == "crossref"
     assert paper["published"] == "2024-3"
     assert paper["venue"] == "IEEE Transactions on Example"
+    assert paper["doi"] == "10.1109/example.2024.1"
+    assert paper["citation_count"] == 42
 
 
 async def test_skips_items_without_a_title(monkeypatch):

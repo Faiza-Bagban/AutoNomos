@@ -12,3 +12,18 @@ class SemanticScholarError(LiteratureSearchError):
 
 class CrossrefError(LiteratureSearchError):
     pass
+
+
+class OpenAlexError(LiteratureSearchError):
+    pass
+
+
+class IeeeXploreError(LiteratureSearchError):
+    pass
+
+
+class UnpaywallError(Exception):
+    """Raised by per-paper full-text enrichment failures. Not a LiteratureSearchError
+    since Unpaywall isn't a search source - it's an enrichment pass over papers a
+    search source already found.
+    """

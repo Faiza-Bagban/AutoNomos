@@ -5,13 +5,31 @@ Experiment Designer → Code Generator → Critic → Writer).
 
 All 5 agents are implemented:
 
-- **Lit Scout** — arXiv + Semantic Scholar + CrossRef (`app/agents/lit_scout.py`), queried
-  concurrently. CrossRef indexes DOI metadata across nearly all publishers, including
-  IEEE and ACM journals/conferences - broadening literature coverage without needing
-  IEEE Xplore's registered API key or scraping ACM's paywalled site (neither of which
-  has a legitimate free, unauthenticated option). Every returned paper is numbered
-  ([1], [2], ...) so the Writer can cite it consistently rather than inventing its own
-  numbering.
+- **Lit Scout** — arXiv + Semantic Scholar + CrossRef + OpenAlex, queried concurrently,
+  plus optionally IEEE Xplore (`app/agents/lit_scout.py`). CrossRef and OpenAlex both
+  index DOI metadata across nearly all publishers, including IEEE and ACM journals/
+  conferences - broadening literature coverage without needing IEEE Xplore's
+  registered API key or scraping ACM's paywalled site (neither of which has a
+  legitimate free, unauthenticated option). Results are deduped by DOI (falling back
+  to normalized title for papers without one) and merged, preferring whichever source
+  had richer data for each field. Every returned paper is numbered ([1], [2], ...) so
+  the Writer can cite it consistently rather than inventing its own numbering.
+
+  Beyond search, Lit Scout also:
+  - **Enriches with Unpaywall** (opt-in via `UNPAYWALL_EMAIL`): for every paper with a
+    DOI, checks whether a legal open-access full-text copy exists and records its URL.
+  - **Tags ACM papers explicitly**: an ACM-published paper (DOI prefix `10.1145/`)
+    that Unpaywall couldn't find a free copy for is tagged
+    `full_text_status: source_limited:no_full_text_access` - explaining *why* it's
+    unavailable (no public ACM API, and this project won't scrape their site) rather
+    than looking identical to any other paper with no full text. Genuinely open-access
+    ACM papers (some are) are correctly left as `available` - this only applies when
+    no accessible copy was found.
+  - **Tags a `high_impact` signal**: top quartile by citation count *within that run's
+    own results* (`app/agents/lit_scout.py::_tag_high_impact`). This is **not** a
+    Scimago SJR journal quartile - see "Why not real Scimago Q1 filtering?" below.
+    `POST /api/research` accepts `"high_impact_only": true` to filter down to just
+    these papers.
 - **Experiment Designer**, **Code Generator**, **Critic**, **Writer** — driven by a
   local LLM via [Ollama](https://ollama.com) (`app/agents/{experiment_designer,code_generator,critic,writer}.py`),
   sharing the retrying client in `app/core/llm.py`. No API key, no per-token cost,
@@ -62,7 +80,7 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 - `GET /api/health` — liveness + whether Ollama is actually reachable at `OLLAMA_BASE_URL`
-- `POST /api/research` — body `{"topic": "...", "max_critic_iterations": 3}`, returns `{"run_id": "..."}` and starts the pipeline in the background
+- `POST /api/research` — body `{"topic": "...", "max_critic_iterations": 3, "high_impact_only": false}`, returns `{"run_id": "..."}` and starts the pipeline in the background
 - `GET /api/research/{run_id}/events` — Server-Sent Events stream of `agent_update` events as each node completes, ending with a `done` event. Each event's `data` includes `agent_statuses` plus that node's actual output (`papers`, `experiment_design`, `generated_code`, `critic_feedback`/`critic_iteration`, or `final_report`) so a frontend can render real content as it arrives, not just status dots.
 
 ## Test
@@ -84,6 +102,23 @@ pytest
   than an API key. Covers IEEE/ACM/Springer/Elsevier/etc. DOI metadata; abstracts are
   present for some records and absent for others (that metadata field is optional and
   not every publisher submits it) - Lit Scout handles either case.
+- **OpenAlex API**: free, unauthenticated, no signup. Identifies itself via a `mailto`
+  query param (OpenAlex's "polite pool" convention, like CrossRef's User-Agent) - any
+  address works here, OpenAlex doesn't validate it's real (unlike Unpaywall below).
+  Richer than CrossRef alone: venue, open-access URL/status, citation counts, topic
+  concepts. Abstracts come back as an "inverted index" (`{word: [positions]}`, an
+  OpenAlex/publisher licensing quirk) that Lit Scout reconstructs into plain text.
+- **Unpaywall API**: free, but genuinely requires a real email (not just a convention)
+  - verified live that it 422s on placeholder addresses like `@example.com`. Off by
+    default (`UNPAYWALL_EMAIL` empty = no-op); set your own real address to enable
+    full-text enrichment. Runs with bounded concurrency (5 at a time) so a large
+    paper list doesn't hammer the API.
+- **IEEE Xplore API**: optional, off by default, needs your own free key from
+  developer.ieee.org (~200 calls/day free tier, metadata + abstract only, never full
+  text on any tier). **Not live-verified** - no key was available in this project's
+  environment, so `app/agents/tools/ieee_xplore_tool.py` follows IEEE's public API
+  docs defensively rather than a confirmed real response. If you configure a key and
+  it breaks, please report the actual response shape.
 - **Chroma**: runs embedded/local (`CHROMA_PERSIST_DIR`), no hosted DB cost.
 - **LangGraph checkpoints**: local SQLite file (`CHECKPOINT_DB_PATH`), makes
   runs resumable across restarts with no external dependency.
@@ -108,6 +143,27 @@ pytest
     roughly another 3-9 minutes depending on model. A GPU (this was tested on
     integrated graphics only - Ollama ran 100% CPU) will be substantially faster;
     budget accordingly for live demos.
+
+## Why not real Scimago Q1 filtering?
+
+The original plan was to download Scimago's journal-quartile CSV export
+(scimagojr.com) once, cache it locally, and use it to tag papers `is_q1`. Verified
+live that `scimagojr.com/journalrank.php?out=xls` returns Cloudflare's actual JS
+challenge page (HTTP 403, references `challenges.cloudflare.com`), not the CSV - even
+with a realistic browser User-Agent. That's deliberate anti-bot protection, not an
+oversight, and automating around it would be the same category of thing already
+declined for ACM scraping.
+
+Instead, Lit Scout computes `high_impact` itself from citation counts (OpenAlex,
+Semantic Scholar, CrossRef) *within each run's own results* - see
+`_tag_high_impact` in `app/agents/lit_scout.py`. This is honestly a different metric:
+it reflects how much a specific paper has been cited relative to the other papers
+this run found, not the long-term prestige ranking of the journal it was published
+in. It also fully preserves the original zero-manual-steps philosophy (no download,
+no annual refresh, works forever) that a locally-cached Scimago CSV would have broken
+anyway, since Scimago updates it yearly. If you want true Scimago quartiles, you'd
+need to download the CSV yourself through a real browser session (which clears
+Cloudflare fine) and load it separately - not currently wired up.
 
 ## Deploy
 
@@ -136,8 +192,9 @@ Scholar/Chroma) will work fine, but the other 4 agents will fail with a clear
 be produced.
 
 - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-- Set `OLLAMA_BASE_URL` (and optionally `SEMANTIC_SCHOLAR_API_KEY`,
-  `CORS_ORIGINS` to your deployed frontend URL) as environment variables.
+- Set `OLLAMA_BASE_URL` (and optionally `SEMANTIC_SCHOLAR_API_KEY`, `UNPAYWALL_EMAIL`,
+  `IEEE_XPLORE_API_KEY`, `CORS_ORIGINS` to your deployed frontend URL) as environment
+  variables.
 - `CHROMA_PERSIST_DIR` / `CHECKPOINT_DB_PATH` need a persistent disk to
   survive restarts; both free tiers offer a small persistent volume you can
   mount at `/data` (then point those two env vars there).

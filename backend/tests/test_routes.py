@@ -25,7 +25,7 @@ async def client():
 
 
 async def test_start_research_returns_run_id(monkeypatch, client):
-    async def _fake_execute(run_id, _topic, _max_iter, _settings):
+    async def _fake_execute(run_id, _topic, _max_iter, _settings, _high_impact_only=False):
         await event_bus.close(run_id)
 
     monkeypatch.setattr(routes, "execute_research_run", _fake_execute)
